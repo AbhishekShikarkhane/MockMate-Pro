@@ -34,6 +34,7 @@ function PracticeContent() {
   const urlCompany = searchParams?.get("company");
   const urlRole = searchParams?.get("role");
   const urlCategory = searchParams?.get("category") as any;
+  const urlSessionId = searchParams?.get("sessionId");
 
   // Mode: "setup" | "practicing" | "completed"
   const [stage, setStage] = useState<"setup" | "practicing" | "completed">("setup");
@@ -60,6 +61,33 @@ function PracticeContent() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
+    // If sessionId is provided in URL, restore or resume that session directly
+    if (urlSessionId) {
+      const existingSession = interviewService.getSessionById(urlSessionId);
+      if (existingSession && existingSession.questions && existingSession.questions.length > 0) {
+        setActiveSession(existingSession);
+        setQuestions(existingSession.questions);
+        setCompany(existingSession.company);
+        setJobRole(existingSession.jobRole);
+        setCategory(existingSession.interviewType as any);
+        setDifficulty(existingSession.difficulty as any);
+        const existingAnswers: Record<string, string> = {};
+        const existingSkipped: Record<string, boolean> = {};
+        existingSession.answers?.forEach((r) => {
+          if (r.skipped) {
+            existingSkipped[r.questionId] = true;
+          } else if (r.answer) {
+            existingAnswers[r.questionId] = r.answer;
+          }
+        });
+        setAnswers(existingAnswers);
+        setSkippedIds(existingSkipped);
+        setStage("practicing");
+        setIsTimerRunning(true);
+        return;
+      }
+    }
+
     const comps = companyService.getCompanies();
     setCompaniesList(comps);
 
@@ -77,7 +105,7 @@ function PracticeContent() {
     if (urlCategory) {
       setCategory(urlCategory);
     }
-  }, [urlCompany, urlRole, urlCategory]);
+  }, [urlCompany, urlRole, urlCategory, urlSessionId]);
 
   const handleCompanyChange = (newCompany: string) => {
     setCompany(newCompany);

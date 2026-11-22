@@ -204,6 +204,28 @@ export interface InterviewSession {
   skippedCount?: number;
 }
 
+export type DayStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED';
+
+export interface ActivityAnswer {
+  questionId: string;
+  answer: string;
+  skipped: boolean;
+  submittedAt: string;
+  score?: number;
+}
+
+export interface PlanDayProgress {
+  dayNumber: number;
+  status: DayStatus;
+  totalActivities: number;
+  completedActivities: number;
+  skippedActivities: number;
+  totalQuestions: number;
+  answeredQuestions: number;
+  skippedQuestions: number;
+  remainingQuestions: number;
+}
+
 export interface PlanActivity {
   id: string;
   dayNumber: number;
@@ -214,6 +236,10 @@ export interface PlanActivity {
   completed: boolean;
   skipped: boolean;
   completedAt?: string;
+  questions?: InterviewQuestion[];
+  answers?: Record<string, ActivityAnswer>;
+  status?: DayStatus;
+  score?: number;
 }
 
 export interface PreparationPlan {

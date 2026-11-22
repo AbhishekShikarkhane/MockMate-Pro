@@ -23,6 +23,8 @@ import {
   Info,
   PlayCircle,
   AlertTriangle,
+  ArrowRight,
+  Layers,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { preparationPlanService } from "@/lib/services/preparationPlanService";
@@ -227,7 +229,14 @@ function PreparationPlansContent() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/preparation-plans/${activePlan.id}`}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs"
+                  >
+                    View Details <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+
                   <select
                     value={selectedPlanId}
                     onChange={(e) => {
@@ -460,12 +469,12 @@ function PreparationPlansContent() {
                         </button>
                       )}
 
-                      <button
-                        onClick={() => handleLaunchActivitySession(act)}
-                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold border border-emerald-300"
+                      <Link
+                        href={`/preparation-plans/${activePlan.id}/activity/${act.id}`}
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold border border-emerald-300 transition-colors"
                       >
                         <PlayCircle className="w-3.5 h-3.5" /> Start
-                      </button>
+                      </Link>
 
                       <button
                         onClick={() => handleToggleTask(act.id)}
@@ -481,6 +490,77 @@ function PreparationPlansContent() {
                   </div>
                 ))
               )}
+            </div>
+          </div>
+        )}
+
+        {/* All Plans Directory */}
+        {plans.length > 1 && (
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-emerald-600" /> All Saved Roadmaps ({plans.length})
+                </h3>
+                <p className="text-xs text-slate-500">Access, switch, or view deep breakdown for all your target plans</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {plans.map((p) => {
+                const pPct = p.totalActivitiesCount > 0 ? Math.round((p.completedCount / p.totalActivitiesCount) * 100) : 0;
+                const isSelected = p.id === activePlan?.id;
+                return (
+                  <div
+                    key={p.id}
+                    className={`p-4 rounded-xl border transition-all ${
+                      isSelected
+                        ? "border-emerald-500 bg-emerald-50/30 ring-2 ring-emerald-500/20"
+                        : "border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                        {p.targetCompany} • {p.jobRole}
+                      </span>
+                      {isSelected && (
+                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                          Active
+                        </span>
+                      )}
+                    </div>
+                    <h4 className="text-xs font-bold text-slate-900 mb-1 line-clamp-1">{p.title}</h4>
+                    <p className="text-[11px] text-slate-500 mb-3">{p.totalDays} Days Sprint • Day {p.currentDay} Current</p>
+
+                    <div className="space-y-1 mb-3">
+                      <div className="flex justify-between text-[11px] text-slate-600">
+                        <span>Progress</span>
+                        <span className="font-bold text-slate-800">{pPct}%</span>
+                      </div>
+                      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${pPct}%` }} />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                      <Link
+                        href={`/preparation-plans/${p.id}`}
+                        className="flex-1 text-center py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
+                      >
+                        View Details
+                      </Link>
+                      <button
+                        onClick={() => {
+                          setSelectedPlanId(p.id);
+                          setSelectedDay(p.currentDay || 1);
+                        }}
+                        className="py-1.5 px-2.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-medium"
+                      >
+                        Select
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -755,17 +835,13 @@ function PreparationPlansContent() {
               >
                 Close
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const act = viewActivityDetail;
-                  setViewActivityDetail(null);
-                  handleLaunchActivitySession(act);
-                }}
+              <Link
+                href={`/preparation-plans/${activePlan.id}/activity/${viewActivityDetail.id}`}
+                onClick={() => setViewActivityDetail(null)}
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs flex items-center gap-1.5"
               >
                 <PlayCircle className="w-4 h-4" /> Start Exercise Now
-              </button>
+              </Link>
             </div>
           </div>
         </div>
