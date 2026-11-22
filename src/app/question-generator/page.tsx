@@ -23,6 +23,7 @@ import {
   RotateCcw,
   Bot,
   Cpu,
+  Settings,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { questionService, GenerateOptions } from "@/lib/services/questionService";
@@ -99,13 +100,15 @@ export default function QuestionGeneratorPage() {
     const res = await questionService.testGeminiApiKey(geminiApiKey);
     setKeyValidationStatus(res);
     if (res.valid) {
-      questionService.saveApiKey(geminiApiKey);
+      questionService.saveApiKey(geminiApiKey, true);
     }
     setLoading(false);
   };
 
-  const handleGenerate = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleGenerate = async (e?: React.FormEvent) => {
+    if (e && e.preventDefault) {
+      e.preventDefault();
+    }
     setLoading(true);
     setGenerationError(null);
     setActionSuccessMsg(null);
@@ -131,6 +134,11 @@ export default function QuestionGeneratorPage() {
       setIsGeminiLive(res.isGeminiLive);
     }
     setLoading(false);
+  };
+
+  const handleSwitchToDemo = () => {
+    setActiveMode("demo");
+    setGenerationError(null);
   };
 
   const toggleAnswerVisibility = (id: string) => {
@@ -243,6 +251,21 @@ export default function QuestionGeneratorPage() {
               </button>
             </div>
           </div>
+
+          {/* Demo Mode Active Banner */}
+          {activeMode === "demo" && (
+            <div className="mt-4 p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-3 animate-fade-in">
+              <div className="flex items-center gap-2">
+                <Cpu className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span className="font-medium">
+                  Demo Mode Active — Questions are generated using MockMate&apos;s local question engine.
+                </span>
+              </div>
+              <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-100/90 px-2 py-0.5 rounded-md shrink-0">
+                Offline Curated Engine
+              </span>
+            </div>
+          )}
 
           {/* Gemini Mode Key Input Banner */}
           {activeMode === "gemini" && (
@@ -451,28 +474,34 @@ export default function QuestionGeneratorPage() {
           </div>
         </form>
 
-        {/* Error Alert with Retry */}
+        {/* Error Alert with Required Buttons */}
         {generationError && (
-          <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-800 space-y-2 animate-fade-in">
+          <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-900 space-y-3 animate-fade-in">
             <div className="flex items-center gap-2 font-bold text-red-900">
-              <AlertCircle className="w-4 h-4 text-red-600" /> Generation Error
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0" /> Generation Error
             </div>
-            <p className="leading-relaxed">{generationError}</p>
-            <div className="flex items-center gap-2 pt-1">
+            <p className="leading-relaxed text-red-800 font-medium">{generationError}</p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
-                onClick={handleGenerate}
-                className="px-3 py-1 bg-red-600 text-white rounded-lg font-semibold hover:bg-red-700"
+                type="button"
+                onClick={() => handleGenerate()}
+                disabled={loading}
+                className="px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-xl font-semibold transition-colors flex items-center gap-1.5 shadow-xs disabled:opacity-50"
               >
-                Retry Request
+                <RotateCcw className="w-3.5 h-3.5" /> Retry
               </button>
-              <button
-                onClick={() => {
-                  setActiveMode("demo");
-                  setGenerationError(null);
-                }}
-                className="px-3 py-1 bg-white border border-red-200 text-red-800 rounded-lg font-semibold hover:bg-red-50"
+              <Link
+                href="/settings"
+                className="px-3.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl font-semibold transition-colors flex items-center gap-1.5 shadow-2xs"
               >
-                Switch to Curated Demo Mode
+                <Settings className="w-3.5 h-3.5 text-slate-500" /> Open AI Settings
+              </Link>
+              <button
+                type="button"
+                onClick={handleSwitchToDemo}
+                className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold transition-colors flex items-center gap-1.5 shadow-xs"
+              >
+                <Cpu className="w-3.5 h-3.5" /> Switch to Demo Mode
               </button>
             </div>
           </div>
@@ -537,6 +566,11 @@ export default function QuestionGeneratorPage() {
                       <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                         {q.category}
                       </span>
+                      {q.source === "curated-local" && (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                          Curated Local
+                        </span>
+                      )}
                       <span
                         className={`text-[11px] font-semibold px-2 py-0.5 rounded-full capitalize ${
                           q.difficulty === "hard"

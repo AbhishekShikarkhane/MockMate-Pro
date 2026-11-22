@@ -3,18 +3,16 @@
 import React, { useState, useEffect } from "react";
 import {
   Settings,
-  User,
   Sliders,
   RotateCcw,
   CheckCircle2,
-  Shield,
   Palette,
-  Volume2,
   Key,
-  Info,
   AlertTriangle,
   Loader2,
   Save,
+  Trash2,
+  Sparkles,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { storage } from "@/lib/storage";
@@ -25,8 +23,9 @@ import { ensureDatasetsInitialized } from "@/data/seed";
 
 export default function SettingsPage() {
   const [apiKey, setApiKey] = useState("");
+  const [lastVerifiedKey, setLastVerifiedKey] = useState<string | null>(null);
   const [testingKey, setTestingKey] = useState(false);
-  const [testResult, setTestResult] = useState<{ valid: boolean; message: string } | null>(null);
+  const [testResult, setTestResult] = useState<{ valid: boolean; message: string; errorType?: string } | null>(null);
 
   const [aiStrictness, setAiStrictness] = useState("Balanced (Senior Interviewer)");
   const [voiceSpeed, setVoiceSpeed] = useState("1.0x");
@@ -34,28 +33,90 @@ export default function SettingsPage() {
 
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetSuccess, setResetSuccess] = useState(false);
-  const [savedSettingsMsg, setSavedSettingsMsg] = useState(false);
+  const [savedSettingsMsg, setSavedSettingsMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    setApiKey(questionService.getSavedApiKey());
+    const saved = questionService.getSavedApiKey();
+    setApiKey(saved);
+    if (saved && questionService.isKeyVerified()) {
+      setLastVerifiedKey(saved);
+    }
     setAiStrictness(storage.get("mockmate_ai_strictness", "Balanced (Senior Interviewer)"));
     setVoiceSpeed(storage.get("mockmate_voice_speed", "1.0x"));
   }, []);
 
-  const handleSaveApiKey = () => {
-    questionService.saveApiKey(apiKey);
-    storage.set("mockmate_ai_strictness", aiStrictness);
-    storage.set("mockmate_voice_speed", voiceSpeed);
-    setSavedSettingsMsg(true);
-    setTimeout(() => setSavedSettingsMsg(false), 3000);
-  };
-
   const handleTestApiKey = async () => {
+    const trimmed = apiKey.trim();
+    if (!trimmed) {
+      setTestResult({
+        valid: false,
+        errorType: "empty_key",
+        message: "Your Gemini API key could not be authenticated. Check your AI settings.",
+      });
+      return;
+    }
+
     setTestingKey(true);
     setTestResult(null);
-    const res = await questionService.testGeminiApiKey(apiKey);
+    const res = await questionService.testGeminiApiKey(trimmed);
     setTestResult(res);
+    if (res.valid) {
+      setLastVerifiedKey(trimmed);
+    } else {
+      setLastVerifiedKey(null);
+    }
     setTestingKey(false);
+  };
+
+  const handleSaveApiKey = async () => {
+    const trimmed = apiKey.trim();
+
+    storage.set("mockmate_ai_strictness", aiStrictness);
+    storage.set("mockmate_voice_speed", voiceSpeed);
+
+    if (!trimmed) {
+      questionService.clearApiKey();
+      setLastVerifiedKey(null);
+      setTestResult(null);
+      setSavedSettingsMsg("Settings saved. MockMate will use the local Curated Demo Engine.");
+      setTimeout(() => setSavedSettingsMsg(null), 3500);
+      return;
+    }
+
+    // If key is already verified in this session
+    if (lastVerifiedKey === trimmed) {
+      questionService.saveApiKey(trimmed, true);
+      setSavedSettingsMsg("Settings and verified Gemini API key saved successfully!");
+      setTimeout(() => setSavedSettingsMsg(null), 3500);
+      return;
+    }
+
+    // Validate key before saving
+    setTestingKey(true);
+    setTestResult(null);
+    const res = await questionService.testGeminiApiKey(trimmed);
+    setTestingKey(false);
+    setTestResult(res);
+
+    if (res.valid) {
+      setLastVerifiedKey(trimmed);
+      questionService.saveApiKey(trimmed, true);
+      setSavedSettingsMsg("Key verified and saved successfully!");
+      setTimeout(() => setSavedSettingsMsg(null), 3500);
+    } else {
+      setLastVerifiedKey(null);
+      // DO NOT save invalid key as successfully configured
+      questionService.clearApiKey();
+    }
+  };
+
+  const handleClearApiKey = () => {
+    setApiKey("");
+    setLastVerifiedKey(null);
+    setTestResult(null);
+    questionService.clearApiKey();
+    setSavedSettingsMsg("API key cleared. MockMate is now operating in Curated Demo Mode.");
+    setTimeout(() => setSavedSettingsMsg(null), 3000);
   };
 
   const handleConfirmReset = () => {
@@ -69,6 +130,8 @@ export default function SettingsPage() {
       window.location.reload();
     }, 1500);
   };
+
+  const isConnected = !!lastVerifiedKey && lastVerifiedKey === apiKey.trim();
 
   return (
     <AppShell>
@@ -89,14 +152,14 @@ export default function SettingsPage() {
 
         {savedSettingsMsg && (
           <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-xl text-xs font-medium flex items-center gap-2 animate-fade-in">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            Settings and API configuration saved successfully!
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            {savedSettingsMsg}
           </div>
         )}
 
         {resetSuccess && (
           <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-xl text-xs font-medium flex items-center gap-2 animate-fade-in">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             Prototype state reset to clean seed baseline. Reloading page...
           </div>
         )}
@@ -107,18 +170,24 @@ export default function SettingsPage() {
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <Key className="w-4 h-4 text-emerald-600" /> Google Gemini API Configuration
             </h2>
-            <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-              Optional (Commercial SaaS Extension)
+            <span
+              className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-md border ${
+                isConnected
+                  ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+                  : "bg-slate-100 text-slate-700 border-slate-200"
+              }`}
+            >
+              {isConnected ? "Gemini API Active" : "Curated Demo Mode (Offline)"}
             </span>
           </div>
 
           <p className="text-slate-600 leading-relaxed">
-            By default, MockMate Pro uses an offline, deterministic question and evaluation synthesis engine. You can optionally connect your own Google Gemini API key to activate real LLM responses in Question Synthesis and Video Evaluation.
+            MockMate Pro operates seamlessly offline using its built-in Curated Demo Engine. Optionally, you can connect your Google Gemini API key to enable live LLM question synthesis and answer evaluation.
           </p>
 
-          <div className="space-y-2">
+          <div className="space-y-3">
             <label className="block text-slate-700 font-semibold">Gemini API Key</label>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap sm:flex-nowrap gap-2">
               <input
                 type="password"
                 value={apiKey}
@@ -127,56 +196,34 @@ export default function SettingsPage() {
                   setTestResult(null);
                 }}
                 placeholder="AIzaSy... (Paste your Google Gemini API key here)"
-                className="flex-1 p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-mono text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                className="flex-1 min-w-[200px] p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-mono text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
               />
               <button
                 type="button"
                 onClick={handleTestApiKey}
                 disabled={testingKey || !apiKey.trim()}
-                className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold transition-colors disabled:opacity-50"
+                className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold transition-colors disabled:opacity-50"
               >
                 {testingKey ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Verify Key"}
               </button>
+              {apiKey.trim() && (
+                <button
+                  type="button"
+                  onClick={handleClearApiKey}
+                  title="Clear key and switch to Demo Mode"
+                  className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-red-50 text-slate-600 hover:text-red-700 transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleSaveApiKey}
-                className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition-all shadow-xs"
+                disabled={testingKey}
+                className="flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition-all shadow-xs disabled:opacity-50"
               >
                 <Save className="w-3.5 h-3.5" /> Save
               </button>
-            </div>
-
-            {/* Instant format hint if token starts with AQ. */}
-            {apiKey.startsWith("AQ.") && (
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-xs flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold">Token format note:</p>
-                  <p className="text-[11px] text-amber-800 mt-0.5">
-                    This value starts with <code className="bg-amber-100 px-1 py-0.5 rounded font-mono">AQ.</code>, which is an OAuth authorization / CLI credential token, not a Gemini API key. Google Gemini API keys start with <code className="bg-amber-100 px-1 py-0.5 rounded font-mono">AIzaSy...</code>.
-                  </p>
-                  <a
-                    href="https://aistudio.google.com/app/apikey"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-block mt-1.5 text-[11px] font-bold text-amber-900 underline hover:text-amber-950"
-                  >
-                    Get a free Gemini API key from Google AI Studio →
-                  </a>
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
-              <span>Need an API key?</span>
-              <a
-                href="https://aistudio.google.com/app/apikey"
-                target="_blank"
-                rel="noreferrer"
-                className="font-semibold text-emerald-700 hover:underline"
-              >
-                Create free key in Google AI Studio (takes 10 seconds) ↗
-              </a>
             </div>
 
             {testResult && (
@@ -187,10 +234,28 @@ export default function SettingsPage() {
                     : "bg-red-50 text-red-700 border-red-300"
                 }`}
               >
-                {testResult.valid ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <AlertTriangle className="w-4 h-4 text-red-600" />}
-                {testResult.message}
+                {testResult.valid ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+                )}
+                <span>{testResult.message}</span>
               </div>
             )}
+
+            <div className="flex flex-wrap items-center justify-between text-[11px] text-slate-500 pt-1 gap-2">
+              <span className="flex items-center gap-1">
+                <Sparkles className="w-3 h-3 text-emerald-600" /> Free tier available with no billing setup.
+              </span>
+              <a
+                href="https://aistudio.google.com/app/apikey"
+                target="_blank"
+                rel="noreferrer"
+                className="font-semibold text-emerald-700 hover:underline"
+              >
+                Create API key in Google AI Studio ↗
+              </a>
+            </div>
           </div>
         </div>
 

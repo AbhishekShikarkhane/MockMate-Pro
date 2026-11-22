@@ -135,7 +135,7 @@ export interface InterviewQuestion {
   difficulty: 'easy' | 'medium' | 'hard';
   tags: string[];
   timeEstimate?: number; // seconds
-  source?: 'seeded' | 'ai-generated' | 'gemini-live';
+  source?: 'seeded' | 'ai-generated' | 'gemini-live' | 'curated-local';
   expectedConcepts?: string[];
   keyPoints?: string[];
   acceptableAlternatives?: string[];

@@ -2,9 +2,11 @@ import { storage } from "@/lib/storage";
 import { SEED_QUESTIONS } from "@/lib/mock-data";
 import { questionEngine } from "@/data/generators/questionEngine";
 import { InterviewQuestion } from "@/types";
+import { GeminiErrorCategory } from "@/lib/geminiErrors";
 
 const QUESTIONS_KEY = "questions_bank";
 const GEMINI_API_KEY_STORAGE = "mockmate_gemini_api_key";
+const GEMINI_API_KEY_VERIFIED = "mockmate_gemini_api_key_verified";
 
 export interface GenerateOptions {
   company: string;
@@ -21,7 +23,9 @@ export interface GenerateOptions {
 export interface GenerateResult {
   questions: InterviewQuestion[];
   isGeminiLive: boolean;
+  isDemoMode?: boolean;
   error?: string;
+  errorType?: GeminiErrorCategory;
 }
 
 export const questionService = {
@@ -29,19 +33,33 @@ export const questionService = {
     return storage.get<string>(GEMINI_API_KEY_STORAGE, "");
   },
 
-  saveApiKey(key: string): void {
-    storage.set(GEMINI_API_KEY_STORAGE, key.trim());
+  isKeyVerified(): boolean {
+    return storage.get<boolean>(GEMINI_API_KEY_VERIFIED, false);
   },
 
-  async testGeminiApiKey(key: string): Promise<{ valid: boolean; message: string }> {
-    const trimmed = (key || "").trim();
-    if (!trimmed || trimmed.length < 15) {
-      return { valid: false, message: "API key is too short or empty." };
+  saveApiKey(key: string, verified: boolean = false): void {
+    const trimmed = key.trim();
+    if (!trimmed) {
+      storage.remove(GEMINI_API_KEY_STORAGE);
+      storage.set(GEMINI_API_KEY_VERIFIED, false);
+    } else {
+      storage.set(GEMINI_API_KEY_STORAGE, trimmed);
+      storage.set(GEMINI_API_KEY_VERIFIED, verified);
     }
-    if (trimmed.startsWith("AQ.")) {
+  },
+
+  clearApiKey(): void {
+    storage.remove(GEMINI_API_KEY_STORAGE);
+    storage.set(GEMINI_API_KEY_VERIFIED, false);
+  },
+
+  async testGeminiApiKey(key: string): Promise<{ valid: boolean; errorType?: GeminiErrorCategory; message: string }> {
+    const trimmed = (key || "").trim();
+    if (!trimmed) {
       return {
         valid: false,
-        message: "Invalid Key Format: The token you entered starts with 'AQ.', which appears to be an OAuth/CLI credential token rather than an API Key. Google Gemini API keys start with 'AIzaSy...' and can be created for free at https://aistudio.google.com/app/apikey",
+        errorType: "empty_key",
+        message: "Your Gemini API key could not be authenticated. Check your AI settings.",
       };
     }
     try {
@@ -50,13 +68,18 @@ export const questionService = {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ apiKey: trimmed }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       return {
         valid: !!data.valid,
-        message: data.message || (data.valid ? "Key verified successfully!" : "Verification failed."),
+        errorType: data.errorType,
+        message: data.message || (data.valid ? "Gemini API Key successfully verified and connected!" : "Your Gemini API key could not be authenticated. Check your AI settings."),
       };
     } catch (e: any) {
-      return { valid: false, message: `Error connecting to verification service: ${e.message || "Offline"}` };
+      return {
+        valid: false,
+        errorType: "network_error",
+        message: "Unable to connect to Gemini. Check your internet connection.",
+      };
     }
   },
 
@@ -94,7 +117,8 @@ export const questionService = {
         return {
           questions: [],
           isGeminiLive: false,
-          error: "No Gemini API key provided. Please enter a valid Google Gemini API Key or switch to Curated Demo Mode.",
+          errorType: "invalid_key",
+          error: "Your Gemini API key could not be authenticated. Check your AI settings.",
         };
       }
 
@@ -117,12 +141,13 @@ Return ONLY a valid JSON array of objects with this exact structure:
           body: JSON.stringify({ apiKey, prompt }),
         });
 
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
           return {
             questions: [],
             isGeminiLive: false,
-            error: data.error || `Gemini API Error: Status ${res.status}. Please verify your key or quota.`,
+            errorType: data.errorType || "unknown",
+            error: data.error || "Your Gemini API key could not be authenticated. Check your AI settings.",
           };
         }
 
@@ -132,6 +157,7 @@ Return ONLY a valid JSON array of objects with this exact structure:
           return {
             questions: [],
             isGeminiLive: false,
+            errorType: "unknown",
             error: "Gemini API responded, but output did not contain valid structured question JSON. Please retry.",
           };
         }
@@ -155,13 +181,14 @@ Return ONLY a valid JSON array of objects with this exact structure:
         return {
           questions: [],
           isGeminiLive: false,
-          error: `Network error reaching Gemini API: ${err.message || "Failed to fetch"}. Check your internet connection.`,
+          errorType: "network_error",
+          error: "Unable to connect to Gemini. Check your internet connection.",
         };
       }
     }
 
     // Mode B: Curated Intelligent Demo Mode using the Context-Aware Question Engine
-    await new Promise((r) => setTimeout(r, 600)); // Natural UX pause
+    await new Promise((r) => setTimeout(r, 400)); // Natural UX pause
 
     const generated = questionEngine.generateContextualQuestions({
       company: options.company,
@@ -171,8 +198,11 @@ Return ONLY a valid JSON array of objects with this exact structure:
       difficulty: options.difficulty,
       experienceLevel: options.experienceLevel,
       count: options.count,
-    });
+    }).map((q) => ({
+      ...q,
+      source: 'curated-local' as const,
+    }));
 
-    return { questions: generated, isGeminiLive: false };
+    return { questions: generated, isGeminiLive: false, isDemoMode: true };
   },
 };
