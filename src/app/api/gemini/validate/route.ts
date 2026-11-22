@@ -18,12 +18,16 @@ export async function POST(request: Request) {
     const timeout = setTimeout(() => controller.abort(), 10000);
 
     try {
-      // Validate key through Google's real ModelService API endpoint
+      // Validate key through Google's real ModelService API endpoint using modern x-goog-api-key header
+      // Supports both modern Google AI Studio keys (AQ...) and legacy keys (AIza...)
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`,
+        "https://generativelanguage.googleapis.com/v1beta/models",
         {
           method: "GET",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": key,
+          },
           signal: controller.signal,
         }
       );

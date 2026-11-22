@@ -195,7 +195,7 @@ export default function SettingsPage() {
                   setApiKey(e.target.value);
                   setTestResult(null);
                 }}
-                placeholder="AIzaSy... (Paste your Google Gemini API key here)"
+                placeholder="AQ... or AIza... (Paste your Google Gemini API key here)"
                 className="flex-1 min-w-[200px] p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-mono text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
               />
               <button

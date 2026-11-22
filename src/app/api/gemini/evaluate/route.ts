@@ -28,11 +28,16 @@ export async function POST(request: Request) {
     const timeout = setTimeout(() => controller.abort(), 20000);
 
     try {
+      // Modern Google Gemini API request via standard x-goog-api-key header
+      // Supports both modern Google AI Studio keys (AQ...) and legacy keys (AIza...)
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": key,
+          },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
           }),

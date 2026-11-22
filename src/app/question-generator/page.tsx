@@ -287,7 +287,7 @@ export default function QuestionGeneratorPage() {
                     setGeminiApiKey(e.target.value);
                     setKeyValidationStatus(null);
                   }}
-                  placeholder="Paste AIzaSy... API key"
+                  placeholder="Paste AQ... or AIza... Gemini API key"
                   className="flex-1 p-2.5 bg-white border border-slate-300 rounded-xl text-slate-800 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                 />
                 <button
@@ -299,16 +299,6 @@ export default function QuestionGeneratorPage() {
                   Verify Key
                 </button>
               </div>
-
-              {geminiApiKey.startsWith("AQ.") && (
-                <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 text-xs flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-semibold">Token format note: </span>
-                    Starts with <code className="bg-amber-100 px-1 py-0.5 rounded font-mono">AQ.</code> (OAuth/CLI credential). Google Gemini API keys start with <code className="bg-amber-100 px-1 py-0.5 rounded font-mono">AIzaSy...</code> from <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer" className="underline font-bold">Google AI Studio</a>.
-                  </div>
-                </div>
-              )}
 
               {keyValidationStatus && (
                 <div
