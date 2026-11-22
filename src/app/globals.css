@@ -1,0 +1,141 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --background: #F8FAFC;
+    --foreground: #0F172A;
+    --card: #FFFFFF;
+    --card-foreground: #0F172A;
+    --popover: #FFFFFF;
+    --popover-foreground: #0F172A;
+    --primary: #059669;
+    --primary-hover: #047857;
+    --primary-foreground: #FFFFFF;
+    --secondary: #F1F5F9;
+    --secondary-foreground: #1E293B;
+    --muted: #F8FAFC;
+    --muted-foreground: #64748B;
+    --accent: #ECFDF5;
+    --accent-foreground: #047857;
+    --border: #E2E8F0;
+    --input: #E2E8F0;
+    --ring: #10B981;
+    --radius: 0.75rem;
+  }
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Animations for AI Orb and Interactive Elements */
+@keyframes orb-pulse-listening {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 35px 8px rgba(16, 185, 129, 0.4), 0 0 70px 20px rgba(52, 211, 153, 0.2);
+  }
+  50% {
+    transform: scale(1.05);
+    box-shadow: 0 0 50px 14px rgba(16, 185, 129, 0.6), 0 0 90px 30px rgba(52, 211, 153, 0.35);
+  }
+}
+
+@keyframes orb-rotate-thinking {
+  0% {
+    transform: rotate(0deg) scale(0.98);
+    box-shadow: 0 0 40px 10px rgba(16, 185, 129, 0.45);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.03);
+    box-shadow: 0 0 60px 18px rgba(5, 150, 105, 0.6);
+  }
+  100% {
+    transform: rotate(360deg) scale(0.98);
+    box-shadow: 0 0 40px 10px rgba(16, 185, 129, 0.45);
+  }
+}
+
+@keyframes orb-wave-speaking {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 40px 12px rgba(16, 185, 129, 0.5), inset 0 0 25px rgba(255, 255, 255, 0.6);
+  }
+  25% {
+    transform: scale(1.08);
+    box-shadow: 0 0 65px 22px rgba(16, 185, 129, 0.7), inset 0 0 35px rgba(255, 255, 255, 0.8);
+  }
+  50% {
+    transform: scale(0.96);
+    box-shadow: 0 0 30px 8px rgba(5, 150, 105, 0.4);
+  }
+  75% {
+    transform: scale(1.06);
+    box-shadow: 0 0 55px 18px rgba(16, 185, 129, 0.65);
+  }
+}
+
+@keyframes voice-wave-ripple {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.8;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.2;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+@keyframes equalizer-bounce {
+  0%, 100% {
+    height: 6px;
+  }
+  50% {
+    height: 28px;
+  }
+}
+
+.animate-orb-listening {
+  animation: orb-pulse-listening 2.8s ease-in-out infinite;
+}
+
+.animate-orb-thinking {
+  animation: orb-rotate-thinking 3.2s linear infinite;
+}
+
+.animate-orb-speaking {
+  animation: orb-wave-speaking 1.4s ease-in-out infinite;
+}
+
+.animate-ripple {
+  animation: voice-wave-ripple 2s cubic-bezier(0, 0.2, 0.8, 1) infinite;
+}
+
+.equalizer-bar-1 { animation: equalizer-bounce 1s ease-in-out infinite; }
+.equalizer-bar-2 { animation: equalizer-bounce 1.2s ease-in-out infinite 0.2s; }
+.equalizer-bar-3 { animation: equalizer-bounce 0.9s ease-in-out infinite 0.4s; }
+.equalizer-bar-4 { animation: equalizer-bounce 1.1s ease-in-out infinite 0.1s; }
+.equalizer-bar-5 { animation: equalizer-bounce 0.8s ease-in-out infinite 0.3s; }
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
