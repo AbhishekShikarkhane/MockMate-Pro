@@ -1,0 +1,36 @@
+{
+  "workflows": {
+    "workflowA_register": true,
+    "workflowA_persistence": true,
+    "workflowB": true,
+    "workflowC": true,
+    "workflowD": false,
+    "workflowE": true,
+    "workflowF": true,
+    "workflowG": true,
+    "workflowH": true
+  },
+  "screenshots": [
+    "dashboard.png",
+    "dashboard-mobile.png",
+    "profile.png",
+    "profile-mobile.png",
+    "question-generator.png",
+    "question-generator-mobile.png",
+    "preparation-plans.png",
+    "preparation-plans-mobile.png",
+    "practice.png",
+    "practice-mobile.png",
+    "video-interview.png",
+    "video-interview-mobile.png",
+    "evaluation.png",
+    "evaluation-mobile.png",
+    "analytics.png",
+    "analytics-mobile.png",
+    "resume.png",
+    "resume-mobile.png",
+    "job-roles.png",
+    "job-roles-mobile.png"
+  ],
+  "errors": []
+}

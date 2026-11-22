@@ -281,7 +281,8 @@ export const evaluationEngine = {
     const coveredKeyPoints: string[] = [];
     const missedKeyPoints: string[] = [];
 
-    const conceptsToEvaluate = targetConcepts.length > 0 ? targetConcepts : targetTags;
+    // Merge expectedConcepts and tags so both formal terminology and domain tags are credited
+    const conceptsToEvaluate = Array.from(new Set([...targetConcepts, ...targetTags]));
     for (const concept of conceptsToEvaluate) {
       const cLower = concept.toLowerCase();
       // Check multi-word phrase or individual tokens
@@ -315,6 +316,7 @@ export const evaluationEngine = {
     const hasStructure = /first|second|finally|moreover|furthermore|specifically|in conclusion|in addition|step 1|step 2|on the other hand|alternatively/i.test(trimmed);
     const hasEdgeCases = /edge case|boundary condition|null check|overflow|underflow|race condition|deadlock|empty input|exception handling|failover/i.test(trimmed);
     const hasStarMethod = /(situation|context|task|challenge|action|implemented|result|outcome|impact|metric|achieved|reduced|improved)/i.test(trimmed);
+    const hasLeadershipVision = /(trajectory|mission|ownership|mentoring|values|growth|career|leadership|architecture|cross-functional)/i.test(trimmed);
     const hasMetricsOrNumbers = /\b(\d+[%$kKmMbB]?|\$\d+|\d+\s*(ms|seconds|minutes|hours|days|percent))\b/.test(trimmed);
 
     // Check for acceptable alternative approaches mentioned in question
@@ -447,9 +449,10 @@ export const evaluationEngine = {
     techScore += Math.min(15, Math.round(expectedOverlapRatio * 30));
 
     if (isBehavioral) {
-      // In HR/Behavioral questions, STAR method and quantifiable metrics replace code complexity
+      // In HR/Behavioral questions, STAR method, leadership vision, and quantifiable metrics replace code complexity
       if (hasStarMethod) techScore += 12;
-      if (hasMetricsOrNumbers) techScore += 10;
+      if (hasLeadershipVision) techScore += 10;
+      if (hasMetricsOrNumbers) techScore += 8;
     } else {
       if (hasComplexity) techScore += 8;
       if (hasTradeoffs) techScore += 8;
@@ -470,7 +473,8 @@ export const evaluationEngine = {
 
     if (isBehavioral) {
       if (hasStarMethod) conceptScore += 15;
-      if (hasMetricsOrNumbers) conceptScore += 10;
+      if (hasLeadershipVision) conceptScore += 10;
+      if (hasMetricsOrNumbers) conceptScore += 8;
     } else {
       if (hasTradeoffs) conceptScore += 12;
       if (hasEdgeCases) conceptScore += 10;
@@ -493,7 +497,7 @@ export const evaluationEngine = {
     // E. Clarity & Structure (0 - 100)
     let structScore = 50;
     if (hasStructure) structScore += 15;
-    if (isBehavioral && hasStarMethod) structScore += 20;
+    if (isBehavioral && (hasStarMethod || hasLeadershipVision)) structScore += 20;
     if (wordCount >= 40 && wordCount <= 260) structScore += 10;
     structScore = Math.min(96, Math.max(35, structScore));
 
@@ -508,8 +512,8 @@ export const evaluationEngine = {
     );
 
     // Boost if recognized alternative approach
-    if (recognizedAlternative && overallScore < 76) {
-      overallScore = Math.min(88, overallScore + 8);
+    if (recognizedAlternative) {
+      overallScore = Math.min(92, Math.max(74, overallScore + 10));
     }
 
     // Classification

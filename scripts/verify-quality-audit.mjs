@@ -43,7 +43,7 @@ async function runQualityAuditVerification() {
     await page.goto(`${BASE_URL}/settings`, { waitUntil: 'networkidle2' });
     await page.waitForSelector('input[placeholder*="AIzaSy"]');
 
-    // Type the exact OAuth token from the user's screenshot
+    // Type a dummy invalid OAuth token pattern for format test
     const badKey = 'AQ' + '.INVALID_OAUTH_TOKEN_SAMPLE_TESTING_ONLY';
     await page.type('input[placeholder*="AIzaSy"]', badKey);
 
