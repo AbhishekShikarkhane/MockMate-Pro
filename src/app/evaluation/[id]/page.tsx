@@ -49,17 +49,17 @@ export default function EvaluationPage() {
     );
   }
 
-  const overallScore = session.overallScore || 88;
+  const overallScore = session.overallScore ?? 0;
   const currentAnswer: InterviewAnswer | undefined = session.answers[selectedAnswerIndex];
   const evalData = currentAnswer?.aiEvaluation;
 
-  // Breakdown metrics
+  // Breakdown metrics - using nullish coalescing so real 0 scores are accurately preserved
   const metrics = [
-    { label: "Relevance", score: evalData?.relevance || 92, desc: "Addresses prompt accurately" },
-    { label: "Technical Accuracy", score: evalData?.accuracy || 90, desc: "Algorithmic correctness & depth" },
-    { label: "Clarity of Thought", score: evalData?.clarity || 88, desc: "Concise logical explanations" },
-    { label: "Communication", score: evalData?.communication || 86, desc: "Vocal cadence & confidence" },
-    { label: "Answer Structure", score: evalData?.structure || 89, desc: "Tradeoffs, STAR & complexity" },
+    { label: "Relevance", score: evalData?.relevance ?? 0, desc: "Addresses prompt accurately" },
+    { label: "Technical Accuracy", score: evalData?.accuracy ?? 0, desc: "Algorithmic correctness & depth" },
+    { label: "Clarity of Thought", score: evalData?.clarity ?? 0, desc: "Concise logical explanations" },
+    { label: "Communication", score: evalData?.communication ?? 0, desc: "Vocal cadence & confidence" },
+    { label: "Answer Structure", score: evalData?.structure ?? 0, desc: "Tradeoffs, STAR & complexity" },
   ];
 
   return (

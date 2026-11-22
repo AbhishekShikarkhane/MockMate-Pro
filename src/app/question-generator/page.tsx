@@ -189,7 +189,7 @@ export default function QuestionGeneratorPage() {
       difficulty,
       questions: generatedResults,
     });
-    router.push("/video-interview");
+    router.push(`/video-interview?sessionId=${session.id}`);
   };
 
   return (

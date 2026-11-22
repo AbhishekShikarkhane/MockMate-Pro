@@ -171,6 +171,19 @@ export default function RegisterPage() {
               </div>
             </div>
 
+            {/* Password Validation Hints (BUG-13) */}
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] space-y-1 text-slate-500">
+              <div className="flex items-center gap-1.5">
+                <span className={password.length >= 6 ? "text-emerald-600 font-bold" : "text-slate-400"}>
+                  {password.length >= 6 ? "✓" : "○"} At least 6 characters
+                </span>
+                <span className="text-slate-300">•</span>
+                <span className={password && confirmPassword && password === confirmPassword ? "text-emerald-600 font-bold" : "text-slate-400"}>
+                  {password && confirmPassword && password === confirmPassword ? "✓ Passwords match" : "○ Passwords must match"}
+                </span>
+              </div>
+            </div>
+
             <div>
               <label className="block text-slate-700 font-semibold mb-1">College / University</label>
               <div className="relative">

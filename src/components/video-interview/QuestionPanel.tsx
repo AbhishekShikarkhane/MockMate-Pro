@@ -11,6 +11,7 @@ import {
   Sparkles,
   FileEdit,
   Keyboard,
+  AlertCircle,
 } from "lucide-react";
 import { InterviewQuestion } from "@/types";
 
@@ -40,6 +41,8 @@ export function QuestionPanel({
   const [answerText, setAnswerText] = useState("");
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(false);
+  const [speechNotice, setSpeechNotice] = useState<string | null>(null);
+  const [emptyWarning, setEmptyWarning] = useState(false);
   const [recognitionInstance, setRecognitionInstance] = useState<any>(null);
   const [startTime, setStartTime] = useState<number>(Date.now());
 
@@ -100,42 +103,29 @@ export function QuestionPanel({
       onSpeechStatusChange?.("thinking");
       setTimeout(() => onSpeechStatusChange?.("idle"), 1200);
     } else {
-      // Start recording
-      setIsRecordingVoice(true);
-      onSpeechStatusChange?.("listening");
       if (recognitionInstance) {
+        setIsRecordingVoice(true);
+        setSpeechNotice(null);
+        onSpeechStatusChange?.("listening");
         try {
           recognitionInstance.start();
         } catch (err) {
-          console.warn("Recognition already started or error:", err);
+          console.warn("Recognition start error:", err);
         }
       } else {
-        // High-fidelity speech simulation typing effect if speech API is unavailable
-        simulateLiveTranscription();
+        // Speech API not supported on this browser/environment (BUG-05)
+        setSpeechNotice("Microphone voice recognition is not supported or permitted in this browser session. Please type your answer directly into the response box.");
+        setTimeout(() => setSpeechNotice(null), 5000);
       }
     }
   };
 
-  const simulateLiveTranscription = () => {
-    const samplePhrases = [
-      "In my analysis, ",
-      "we must consider the algorithmic time complexity first. ",
-      "By utilizing a balanced tree and hash map index, ",
-      "we achieve O(log N) search and O(1) retrieval guarantees. ",
-      "Furthermore, handling race conditions requires atomic operations.",
-    ];
-    let step = 0;
-    const interval = setInterval(() => {
-      if (step < samplePhrases.length) {
-        setAnswerText((prev) => prev + samplePhrases[step]);
-        step++;
-      } else {
-        clearInterval(interval);
-      }
-    }, 1200);
-  };
-
   const handleSubmit = () => {
+    if (!answerText.trim()) {
+      setEmptyWarning(true);
+      setTimeout(() => setEmptyWarning(false), 4000);
+      return;
+    }
     if (isRecordingVoice && recognitionInstance) {
       recognitionInstance.stop();
     }
@@ -209,6 +199,20 @@ export function QuestionPanel({
             {answerText.trim() ? `${answerText.trim().split(/\s+/).length} words` : "Speak or type your answer"}
           </span>
         </div>
+
+        {speechNotice && (
+          <div className="mb-2 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-1.5 animate-fade-in">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>{speechNotice}</span>
+          </div>
+        )}
+
+        {emptyWarning && (
+          <div className="mb-2 p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-1.5 animate-fade-in">
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <span>Please enter your answer before submitting, or click <strong>Skip</strong> if you wish to pass this prompt.</span>
+          </div>
+        )}
 
         <textarea
           value={answerText}

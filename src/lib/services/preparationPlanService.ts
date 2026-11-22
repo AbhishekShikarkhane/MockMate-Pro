@@ -158,6 +158,58 @@ export const preparationPlanService = {
     return updatedPlan;
   },
 
+  completeActivity(planId: string, activityId: string): PreparationPlan | null {
+    const user = authService.getCurrentUser();
+    const plans = this.getPlans();
+    const key = getPlansKey(user?.id);
+    const planIndex = plans.findIndex((p) => p.id === planId);
+    if (planIndex === -1) return null;
+
+    const plan = plans[planIndex];
+    let completedCount = 0;
+    let justCompletedTitle = "";
+
+    const updatedActivities = plan.activities.map((act) => {
+      if (act.id === activityId) {
+        completedCount++;
+        justCompletedTitle = act.title;
+        return {
+          ...act,
+          completed: true,
+          skipped: false,
+          completedAt: new Date().toISOString(),
+        };
+      }
+      if (act.completed) completedCount++;
+      return act;
+    });
+
+    const isAllDone = completedCount === updatedActivities.length;
+    const updatedPlan: PreparationPlan = {
+      ...plan,
+      activities: updatedActivities,
+      completedCount,
+      status: isAllDone ? "completed" : plan.status,
+      updatedAt: new Date().toISOString(),
+    };
+
+    plans[planIndex] = updatedPlan;
+    storage.set(key, plans);
+
+    if (justCompletedTitle) {
+      notificationService.addNotification({
+        userId: plan.userId,
+        title: "Syllabus Milestone Achieved! ✓",
+        message: `Interview practice activity "${justCompletedTitle}" was marked complete.`,
+        type: "plan",
+        read: false,
+        actionUrl: "/preparation-plans",
+      });
+    }
+
+    return updatedPlan;
+  },
+
   skipActivity(planId: string, activityId: string): PreparationPlan | null {
     const user = authService.getCurrentUser();
     const plans = this.getPlans();
@@ -169,10 +221,12 @@ export const preparationPlanService = {
     const updatedActivities = plan.activities.map((act) =>
       act.id === activityId ? { ...act, skipped: true, completed: false } : act
     );
+    const completedCount = updatedActivities.filter((a) => a.completed).length;
 
     const updatedPlan: PreparationPlan = {
       ...plan,
       activities: updatedActivities,
+      completedCount,
       updatedAt: new Date().toISOString(),
     };
 

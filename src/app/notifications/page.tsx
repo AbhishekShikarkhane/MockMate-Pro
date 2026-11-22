@@ -34,7 +34,7 @@ export default function NotificationsPage() {
   };
 
   const handleDeleteSingle = (id: string) => {
-    const list = notifications.filter((n) => n.id !== id);
+    const list = notificationService.deleteNotification(id);
     setNotifications(list);
   };
 

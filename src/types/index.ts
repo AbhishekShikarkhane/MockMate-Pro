@@ -130,11 +130,18 @@ export interface InterviewQuestion {
   category: 'technical' | 'hr' | 'behavioral' | 'coding' | 'system-design';
   company?: string;
   jobRole?: string;
+  topic?: string;
   expectedAnswer?: string;
   difficulty: 'easy' | 'medium' | 'hard';
   tags: string[];
   timeEstimate?: number; // seconds
   source?: 'seeded' | 'ai-generated' | 'gemini-live';
+  expectedConcepts?: string[];
+  keyPoints?: string[];
+  acceptableAlternatives?: string[];
+  commonMisconceptions?: string[];
+  rubric?: Record<string, number>;
+  maxScore?: number;
 }
 
 export interface AIAnswerEvaluation {
@@ -144,9 +151,15 @@ export interface AIAnswerEvaluation {
   clarity: number;
   communication: number;
   structure: number;
+  technicalCorrectness?: number;
+  conceptualUnderstanding?: number;
+  completeness?: number;
+  qualityClassification?: 'EXCELLENT' | 'GOOD' | 'PARTIALLY_CORRECT' | 'INCOMPLETE' | 'INCORRECT' | 'IRRELEVANT' | 'EMPTY' | 'NEEDS_REVIEW';
+  confidenceScore?: number; // 0 to 1
   strengths: string[];
   weaknesses: string[];
   feedback: string;
+  whyIncorrect?: string;
   keyPointsCovered: string[];
   keyPointsMissed: string[];
   suggestedImprovement: string;
@@ -186,6 +199,9 @@ export interface InterviewSession {
   summaryFeedback?: string;
   createdAt: string;
   completedAt?: string;
+  planId?: string;
+  activityId?: string;
+  skippedCount?: number;
 }
 
 export interface PlanActivity {

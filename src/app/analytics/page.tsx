@@ -33,6 +33,18 @@ import { AppShell } from "@/components/layout/AppShell";
 import { analyticsService } from "@/lib/services/analyticsService";
 import { AnalyticsSummary } from "@/types";
 
+function getCandidatePercentile(score: number): string {
+  if (score >= 95) return "Top 1% Candidate Percentile";
+  if (score >= 90) return "Top 5% Candidate Percentile";
+  if (score >= 85) return "Top 10% Candidate Percentile";
+  if (score >= 80) return "Top 15% Candidate Percentile";
+  if (score >= 75) return "Top 25% Candidate Percentile";
+  if (score >= 70) return "Top 35% Candidate Percentile";
+  if (score >= 60) return "Top 50% Candidate Percentile";
+  if (score > 0) return "Top 75% Candidate Percentile";
+  return "Baseline Calibration Pending";
+}
+
 export default function AnalyticsPage() {
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
 
@@ -64,7 +76,7 @@ export default function AnalyticsPage() {
           <div className="p-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-1">
             <span className="text-xs font-semibold text-slate-400">Cumulative Score</span>
             <p className="text-2xl font-extrabold text-slate-900">{analytics.overallAverageScore}%</p>
-            <span className="text-[11px] font-semibold text-emerald-700">Top 12% Candidate Percentile</span>
+            <span className="text-[11px] font-semibold text-emerald-700">{getCandidatePercentile(analytics.overallAverageScore)}</span>
           </div>
 
           <div className="p-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-1">
@@ -105,7 +117,7 @@ export default function AnalyticsPage() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={analytics.monthlyTrend} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                   <XAxis dataKey="month" stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} />
-                  <YAxis domain={[50, 100]} stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis domain={[0, 100]} stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} />
                   <Tooltip
                     contentStyle={{ backgroundColor: "#0F172A", borderRadius: "0.75rem", color: "#FFF", fontSize: "12px", border: "none" }}
                     formatter={(val: any) => [`${val}% Score`, "Readiness"]}

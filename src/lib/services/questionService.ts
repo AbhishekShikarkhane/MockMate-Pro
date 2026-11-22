@@ -34,14 +34,21 @@ export const questionService = {
   },
 
   async testGeminiApiKey(key: string): Promise<{ valid: boolean; message: string }> {
-    if (!key || key.trim().length < 15) {
+    const trimmed = (key || "").trim();
+    if (!trimmed || trimmed.length < 15) {
       return { valid: false, message: "API key is too short or empty." };
+    }
+    if (trimmed.startsWith("AQ.")) {
+      return {
+        valid: false,
+        message: "Invalid Key Format: The token you entered starts with 'AQ.', which appears to be an OAuth/CLI credential token rather than an API Key. Google Gemini API keys start with 'AIzaSy...' and can be created for free at https://aistudio.google.com/app/apikey",
+      };
     }
     try {
       const res = await fetch("/api/gemini/validate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apiKey: key.trim() }),
+        body: JSON.stringify({ apiKey: trimmed }),
       });
       const data = await res.json();
       return {

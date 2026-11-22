@@ -41,6 +41,14 @@ export const notificationService = {
     return list;
   },
 
+  deleteNotification(id: string): NotificationItem[] {
+    const user = authService.getCurrentUser();
+    const key = getNotifsKey(user?.id);
+    const list = this.getNotifications().filter((n) => n.id !== id);
+    storage.set(key, list);
+    return list;
+  },
+
   clearAll(): void {
     const user = authService.getCurrentUser();
     const key = getNotifsKey(user?.id);

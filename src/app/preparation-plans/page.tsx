@@ -150,15 +150,20 @@ function PreparationPlansContent() {
 
   const handleLaunchActivitySession = (act: PlanActivity) => {
     if (!activePlan) return;
-    // Launch practice session configured for this activity
-    interviewService.createSession({
+    // Launch practice session configured for this activity with linked plan and activity ID
+    const newSession = interviewService.createSession({
       company: activePlan.targetCompany,
       jobRole: activePlan.jobRole,
       interviewType: act.category === "mock-interview" ? "mock" : act.category === "coding" ? "coding" : "technical",
       interactionMode: act.category === "mock-interview" ? "video" : "text",
       difficulty: activePlan.difficulty === "Beginner" ? "easy" : activePlan.difficulty === "Intensive" ? "hard" : "medium",
+      planId: activePlan.id,
+      activityId: act.id,
     });
-    router.push(act.category === "mock-interview" ? "/video-interview" : "/practice");
+    const targetUrl = act.category === "mock-interview"
+      ? `/video-interview?sessionId=${newSession.id}`
+      : `/practice?sessionId=${newSession.id}`;
+    router.push(targetUrl);
   };
 
   const completionPercentage = activePlan

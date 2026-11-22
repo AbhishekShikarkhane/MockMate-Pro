@@ -2,6 +2,7 @@ import { storage } from "@/lib/storage";
 import { SEED_SESSIONS, SEED_QUESTIONS } from "@/lib/mock-data";
 import { questionService } from "./questionService";
 import { notificationService } from "./notificationService";
+import { preparationPlanService } from "./preparationPlanService";
 import { authService } from "./authService";
 import { questionEngine } from "@/data/generators/questionEngine";
 import { evaluationEngine } from "@/data/generators/evaluationEngine";
@@ -42,6 +43,16 @@ export const interviewService = {
     return demoSessions.find((s) => s.id === id);
   },
 
+  getInProgressSession(company?: string, role?: string, mode?: string): InterviewSession | undefined {
+    return this.getSessions().find((s) => {
+      if (s.status !== "in-progress") return false;
+      if (mode && s.interactionMode !== mode) return false;
+      if (company && s.company.toLowerCase() !== company.toLowerCase()) return false;
+      if (role && s.jobRole.toLowerCase() !== role.toLowerCase()) return false;
+      return true;
+    });
+  },
+
   createSession(params: {
     company: string;
     jobRole: string;
@@ -49,6 +60,8 @@ export const interviewService = {
     interactionMode: 'video' | 'voice' | 'text';
     difficulty: 'easy' | 'medium' | 'hard';
     questions?: InterviewQuestion[];
+    planId?: string;
+    activityId?: string;
   }): InterviewSession {
     const user = authService.getCurrentUser();
     const userId = user?.id || "user_demo_01";
@@ -87,6 +100,8 @@ export const interviewService = {
       status: "in-progress",
       durationSeconds: 0,
       createdAt: new Date().toISOString(),
+      planId: params.planId,
+      activityId: params.activityId,
     };
 
     sessions.unshift(newSession);
@@ -230,14 +245,27 @@ Evaluate the answer rigorously. Return ONLY a valid JSON object with this exact 
     const validAnswers = session.answers.filter((a) => !a.skipped && a.score);
     const avgScore = validAnswers.length > 0
       ? Math.round(validAnswers.reduce((acc, a) => acc + (a.score || 0), 0) / validAnswers.length)
-      : 78;
+      : 0;
 
     session.status = "completed";
     session.overallScore = avgScore;
     session.completedAt = new Date().toISOString();
-    session.summaryFeedback = `Comprehensive evaluation complete. Candidate demonstrated strong problem solving with an overall score of ${avgScore}/100. Pacing was consistent, and technical arguments were well-grounded.`;
+    if (validAnswers.length === 0) {
+      session.summaryFeedback = "Session completed with all questions skipped or unattempted. Final score is 0/100. Practice again under timed conditions to establish your baseline competency score.";
+    } else {
+      session.summaryFeedback = `Comprehensive evaluation complete. Candidate achieved an overall score of ${avgScore}/100 across ${validAnswers.length} answered prompt(s).`;
+    }
 
     storage.set(key, sessions);
+
+    // Auto-advance preparation plan roadmap if session was linked to a plan activity (BUG-08)
+    if (session.planId && session.activityId) {
+      try {
+        preparationPlanService.completeActivity(session.planId, session.activityId);
+      } catch (e) {
+        console.warn("Failed to auto-advance linked preparation plan activity:", e);
+      }
+    }
 
     // Trigger completion notification
     notificationService.addNotification({

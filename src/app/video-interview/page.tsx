@@ -57,16 +57,19 @@ function VideoInterviewContent() {
         });
       }
     } else if (urlCompany || urlRole) {
-      // User specifically clicked a company or role
-      active = interviewService.createSession({
-        company: urlCompany || "Google",
-        jobRole: urlRole || "Software Development Engineer I (SDE-1)",
+      // User specifically clicked a company or role - check existing in-progress first to prevent duplicate creation on refresh (BUG-12)
+      const targetCompany = urlCompany || "Google";
+      const targetRole = urlRole || "Software Development Engineer I (SDE-1)";
+      const existing = interviewService.getInProgressSession(targetCompany, targetRole, "video");
+      active = existing || interviewService.createSession({
+        company: targetCompany,
+        jobRole: targetRole,
         interviewType: "technical",
         interactionMode: "video",
         difficulty: urlDiff,
       });
     } else {
-      const existing = interviewService.getSessions().find((s) => s.status === "in-progress" && s.interactionMode === "video");
+      const existing = interviewService.getInProgressSession(undefined, undefined, "video");
       active = existing || interviewService.createSession({
         company: "Google",
         jobRole: "Software Development Engineer I (SDE-1)",

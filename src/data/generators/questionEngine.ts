@@ -222,8 +222,11 @@ export const questionEngine = {
     const results: InterviewQuestion[] = [];
     const usedTexts = new Set<string>();
 
-    // 2. Select authentic questions from domain-specific topics
-    for (const item of domainList) {
+    // 2. Select authentic questions from domain-specific topics with randomized rotation (BUG-11)
+    const shuffledDomain = [...domainList].sort(() => Math.random() - 0.5);
+    const shuffledGeneral = [...generalPool].sort(() => Math.random() - 0.5);
+
+    for (const item of shuffledDomain) {
       if (results.length >= options.count) break;
       if (!usedTexts.has(item.prompt)) {
         usedTexts.add(item.prompt);
@@ -243,7 +246,7 @@ export const questionEngine = {
     }
 
     // 3. Fill remaining count from curated general pool with variation
-    for (const q of generalPool) {
+    for (const q of shuffledGeneral) {
       if (results.length >= options.count) break;
       if (!usedTexts.has(q.text)) {
         usedTexts.add(q.text);
