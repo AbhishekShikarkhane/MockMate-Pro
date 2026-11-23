@@ -36,7 +36,7 @@ async function runTests() {
   console.log("\n--- TEST SUITE 1: User Context & Plan Loading ---");
   authService.loginAsDemo();
   const user = authService.getCurrentUser()!;
-  check("Demo user logged in", !!user && user.id === "user_demo_01", `User: ${user.fullName} (${user.id})`);
+  check("Demo user logged in", !!user && user.id === "user_demo_01", `User: ${user.name} (${user.id})`);
 
   const plans = preparationPlanService.getPlans();
   check("Preparation plans loaded", plans.length > 0, `Loaded ${plans.length} plans for demo user`);
@@ -153,7 +153,6 @@ async function runTests() {
   check("New user starts with zero plans or independent state", newUserPlans.length === 0, `New user plans count: ${newUserPlans.length}`);
 
   const createdNewPlan = preparationPlanService.createPlan({
-    title: "Priya 7-Day Microsoft Sprint",
     targetCompany: "Microsoft",
     jobRole: "Azure Cloud Architect",
     totalDays: 7,

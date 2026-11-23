@@ -45,7 +45,6 @@ export default function PlanDetailPage({ params }: PageProps) {
   const router = useRouter();
 
   const [plan, setPlan] = useState<PreparationPlan | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
   const [selectedDay, setSelectedDay] = useState<number>(1);
   const [daysProgress, setDaysProgress] = useState<PlanDayProgress[]>([]);
   const [expandedQuestions, setExpandedQuestions] = useState<Record<string, boolean>>({});
@@ -79,19 +78,7 @@ export default function PlanDetailPage({ params }: PageProps) {
       setEditDailyHours(found.dailyHours);
       setEditDifficulty(found.difficulty);
     }
-    setLoading(false);
   }, [planId]);
-
-  if (loading) {
-    return (
-      <AppShell>
-        <div className="max-w-5xl mx-auto p-12 text-center text-xs text-slate-500 space-y-3">
-          <div className="w-8 h-8 border-3 border-emerald-600 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="font-semibold text-slate-700">Loading preparation plan details...</p>
-        </div>
-      </AppShell>
-    );
-  }
 
   if (!plan) {
     return (
@@ -206,13 +193,12 @@ export default function PlanDetailPage({ params }: PageProps) {
                   {plan.targetCompany} • {plan.difficulty}
                 </span>
                 <span
-                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-md capitalize ${
-                    plan.status === "completed"
-                      ? "bg-emerald-100 text-emerald-800"
-                      : plan.status === "active"
+                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-md capitalize ${plan.status === "completed"
+                    ? "bg-emerald-100 text-emerald-800"
+                    : plan.status === "active"
                       ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                       : "bg-slate-100 text-slate-600"
-                  }`}
+                    }`}
                 >
                   {plan.status}
                 </span>
@@ -323,13 +309,12 @@ export default function PlanDetailPage({ params }: PageProps) {
                 <button
                   key={dayNum}
                   onClick={() => setSelectedDay(dayNum)}
-                  className={`flex flex-col items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all border ${
-                    isSelected
-                      ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
-                      : isCurrent
+                  className={`flex flex-col items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all border ${isSelected
+                    ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                    : isCurrent
                       ? "bg-emerald-50 text-emerald-900 border-emerald-300"
                       : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-1">
                     <span>Day {dayNum}</span>
@@ -337,23 +322,22 @@ export default function PlanDetailPage({ params }: PageProps) {
                   </div>
 
                   <span
-                    className={`text-[9px] uppercase px-1.5 py-0.2 rounded font-bold ${
-                      dp.status === "COMPLETED"
-                        ? isSelected
-                          ? "bg-white/20 text-white"
-                          : "bg-emerald-100 text-emerald-800"
-                        : dp.status === "IN_PROGRESS"
+                    className={`text-[9px] uppercase px-1.5 py-0.2 rounded font-bold ${dp.status === "COMPLETED"
+                      ? isSelected
+                        ? "bg-white/20 text-white"
+                        : "bg-emerald-100 text-emerald-800"
+                      : dp.status === "IN_PROGRESS"
                         ? isSelected
                           ? "bg-amber-400 text-slate-900"
                           : "bg-amber-100 text-amber-800"
                         : dp.status === "SKIPPED"
-                        ? isSelected
-                          ? "bg-white/20 text-white"
-                          : "bg-slate-200 text-slate-600"
-                        : isSelected
-                        ? "bg-white/20 text-white"
-                        : "bg-slate-100 text-slate-400"
-                    }`}
+                          ? isSelected
+                            ? "bg-white/20 text-white"
+                            : "bg-slate-200 text-slate-600"
+                          : isSelected
+                            ? "bg-white/20 text-white"
+                            : "bg-slate-100 text-slate-400"
+                      }`}
                   >
                     {dp.status === "NOT_STARTED" ? "Not Started" : dp.status === "IN_PROGRESS" ? "In Progress" : dp.status}
                   </span>
@@ -372,15 +356,14 @@ export default function PlanDetailPage({ params }: PageProps) {
                   Day {selectedDay} Schedule
                 </span>
                 <span
-                  className={`text-[11px] font-bold px-2 py-0.5 rounded-md uppercase ${
-                    currentDayProgress.status === "COMPLETED"
-                      ? "bg-emerald-100 text-emerald-800"
-                      : currentDayProgress.status === "IN_PROGRESS"
+                  className={`text-[11px] font-bold px-2 py-0.5 rounded-md uppercase ${currentDayProgress.status === "COMPLETED"
+                    ? "bg-emerald-100 text-emerald-800"
+                    : currentDayProgress.status === "IN_PROGRESS"
                       ? "bg-amber-100 text-amber-800"
                       : currentDayProgress.status === "SKIPPED"
-                      ? "bg-slate-200 text-slate-700"
-                      : "bg-slate-100 text-slate-500"
-                  }`}
+                        ? "bg-slate-200 text-slate-700"
+                        : "bg-slate-100 text-slate-500"
+                    }`}
                 >
                   Status: {currentDayProgress.status}
                 </span>
@@ -428,13 +411,12 @@ export default function PlanDetailPage({ params }: PageProps) {
                 return (
                   <div
                     key={act.id}
-                    className={`p-5 rounded-2xl border transition-all space-y-4 ${
-                      act.completed
-                        ? "bg-emerald-50/30 border-emerald-200"
-                        : act.skipped
+                    className={`p-5 rounded-2xl border transition-all space-y-4 ${act.completed
+                      ? "bg-emerald-50/30 border-emerald-200"
+                      : act.skipped
                         ? "bg-slate-50/50 border-slate-200 opacity-70"
                         : "bg-white border-slate-200 hover:border-slate-300"
-                    }`}
+                      }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="flex items-start gap-3 max-w-2xl">
@@ -464,9 +446,8 @@ export default function PlanDetailPage({ params }: PageProps) {
                             </span>
                           </div>
                           <h3
-                            className={`text-sm font-bold ${
-                              act.completed ? "line-through text-slate-400" : "text-slate-900"
-                            }`}
+                            className={`text-sm font-bold ${act.completed ? "line-through text-slate-400" : "text-slate-900"
+                              }`}
                           >
                             {act.title}
                           </h3>
@@ -506,11 +487,10 @@ export default function PlanDetailPage({ params }: PageProps) {
                         <button
                           type="button"
                           onClick={() => handleToggleTask(act.id)}
-                          className={`px-3 py-1.5 rounded-xl font-semibold transition-colors ${
-                            act.completed
-                              ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                              : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                          }`}
+                          className={`px-3 py-1.5 rounded-xl font-semibold transition-colors ${act.completed
+                            ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                            : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                            }`}
                         >
                           {act.completed ? "Completed ✓" : "Mark Done"}
                         </button>
@@ -570,13 +550,12 @@ export default function PlanDetailPage({ params }: PageProps) {
                                     <span className="text-slate-400 text-[10px]">• {q.difficulty}</span>
                                   </div>
                                   <span
-                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                      isAnswered
-                                        ? "bg-emerald-100 text-emerald-800"
-                                        : isSkipped
+                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isAnswered
+                                      ? "bg-emerald-100 text-emerald-800"
+                                      : isSkipped
                                         ? "bg-amber-100 text-amber-800"
                                         : "bg-slate-100 text-slate-500"
-                                    }`}
+                                      }`}
                                   >
                                     {isAnswered ? "Answered ✓" : isSkipped ? "Skipped" : "Unattempted"}
                                   </span>
@@ -717,3 +696,4 @@ export default function PlanDetailPage({ params }: PageProps) {
     </AppShell>
   );
 }
+
