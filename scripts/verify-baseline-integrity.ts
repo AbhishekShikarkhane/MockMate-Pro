@@ -18,7 +18,7 @@ interface VerificationResult {
   errors: string[];
 }
 
-export function verifyBaselineIntegrity(): VerificationResult {
+export function verifyBaselineIntegrity(customBaselineFile?: string): VerificationResult {
   const result: VerificationResult = {
     checksum: "",
     expectedChecksum: null,
@@ -31,13 +31,15 @@ export function verifyBaselineIntegrity(): VerificationResult {
     errors: [],
   };
 
-  if (!fs.existsSync(BASELINE_FILE)) {
-    result.errors.push(`QA_TEST_BASELINE.md not found at ${BASELINE_FILE}`);
+  const targetFile = customBaselineFile ? path.resolve(customBaselineFile) : BASELINE_FILE;
+
+  if (!fs.existsSync(targetFile)) {
+    result.errors.push(`Baseline file not found at ${targetFile}`);
     return result;
   }
 
   // Calculate SHA-256 Checksum
-  const content = fs.readFileSync(BASELINE_FILE, "utf8");
+  const content = fs.readFileSync(targetFile, "utf8");
   result.checksum = crypto.createHash("sha256").update(content).digest("hex");
 
   // Read Lock file if exists
@@ -150,9 +152,10 @@ if (require.main === module || process.argv[1]?.endsWith("verify-baseline-integr
   console.log("       MOCKMATE QA TEST BASELINE INTEGRITY & IMMUTABILITY AUDIT");
   console.log("================================================================================\n");
 
-  const audit = verifyBaselineIntegrity();
+  const customTarget = process.argv[2];
+  const audit = verifyBaselineIntegrity(customTarget);
 
-  console.log(`Baseline File:           QA_TEST_BASELINE.md`);
+  console.log(`Baseline File:           ${customTarget || "QA_TEST_BASELINE.md"}`);
   console.log(`Calculated SHA-256:      ${audit.checksum}`);
   if (audit.expectedChecksum) {
     console.log(`Locked Expected SHA-256: ${audit.expectedChecksum}`);
