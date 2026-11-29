@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -35,7 +35,7 @@ import { interviewService } from "@/lib/services/interviewService";
 import { authService } from "@/lib/services/authService";
 import { InterviewSession, InterviewAnswer } from "@/types";
 
-export default function HistoryPage() {
+function HistoryPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialSessionId = searchParams?.get("sessionId");
@@ -866,5 +866,21 @@ export default function HistoryPage() {
         </div>
       )}
     </AppShell>
+  );
+}
+
+export default function HistoryPage() {
+  return (
+    <Suspense
+      fallback={
+        <AppShell>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 text-center text-sm text-slate-500">
+            Loading interview history...
+          </div>
+        </AppShell>
+      }
+    >
+      <HistoryPageContent />
+    </Suspense>
   );
 }
