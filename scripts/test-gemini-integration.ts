@@ -66,15 +66,15 @@ async function runGeminiIntegrationTests() {
       "Valid status handling exists"
     );
 
-    // Test questionService key saving with verified flag
+    // Enforce Phase 1 API key security: saveApiKey must NEVER persist keys to localStorage or sessionStorage
     questionService.saveApiKey("AIzaSySampleTestingKeyValidFormat12345", true);
     assert(
-      questionService.getSavedApiKey() === "AIzaSySampleTestingKeyValidFormat12345",
-      "Saved API key retrieved correctly from storage"
+      questionService.getSavedApiKey() === "" && !storageBacking["mockmate_gemini_api_key"],
+      "Client-side API key persistence to localStorage is blocked for security"
     );
     assert(
-      questionService.isKeyVerified() === true,
-      "Verified key flag recorded as true"
+      questionService.isKeyVerified() === false,
+      "Unauthenticated client cannot mark key verified without server env verification"
     );
   }
 

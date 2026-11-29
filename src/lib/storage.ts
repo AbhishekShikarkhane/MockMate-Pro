@@ -1,14 +1,22 @@
 /**
  * Centralized, safe LocalStorage manager for MockMate Prototype
- * Handles SSR safety and keeps prototype data isolated.
+ * Handles SSR safety with in-memory fallback for non-browser environments
+ * and keeps prototype data isolated.
  */
 
 const STORAGE_PREFIX = "mockmate_proto_";
+const memoryStore = new Map<string, string>();
 
 export const storage = {
   get<T>(key: string, defaultValue: T): T {
     if (typeof window === "undefined") {
-      return defaultValue;
+      const item = memoryStore.get(STORAGE_PREFIX + key);
+      if (item === undefined) return defaultValue;
+      try {
+        return JSON.parse(item) as T;
+      } catch {
+        return defaultValue;
+      }
     }
     try {
       const item = window.localStorage.getItem(STORAGE_PREFIX + key);
@@ -21,7 +29,10 @@ export const storage = {
   },
 
   set<T>(key: string, value: T): void {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined") {
+      memoryStore.set(STORAGE_PREFIX + key, JSON.stringify(value));
+      return;
+    }
     try {
       window.localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
     } catch (e) {
@@ -30,7 +41,10 @@ export const storage = {
   },
 
   remove(key: string): void {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined") {
+      memoryStore.delete(STORAGE_PREFIX + key);
+      return;
+    }
     try {
       window.localStorage.removeItem(STORAGE_PREFIX + key);
     } catch (e) {
@@ -39,7 +53,10 @@ export const storage = {
   },
 
   clearAll(): void {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined") {
+      memoryStore.clear();
+      return;
+    }
     try {
       const keysToRemove: string[] = [];
       for (let i = 0; i < window.localStorage.length; i++) {

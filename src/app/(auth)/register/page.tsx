@@ -10,11 +10,14 @@ import {
   User,
   GraduationCap,
   ArrowRight,
-  CheckCircle2,
   ShieldAlert,
   AlertCircle,
+  Eye,
+  EyeOff,
+  Loader2,
 } from "lucide-react";
 import { authService } from "@/lib/services/authService";
+import { validateRegistration } from "@/lib/validation";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -26,53 +29,59 @@ export default function RegisterPage() {
   const [college, setCollege] = useState("");
   const [education, setEducation] = useState("B.Tech in Computer Science");
   const [branch, setBranch] = useState("Computer Science");
-  const [error, setError] = useState<string | null>(null);
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [globalError, setGlobalError] = useState<string | null>(null);
 
   const handleRegister = (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
+    if (loading) return;
 
-    if (!name.trim() || name.trim().length < 2) {
-      setError("Please enter your full name (at least 2 characters).");
-      return;
-    }
+    setFieldErrors({});
+    setGlobalError(null);
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email.trim())) {
-      setError("Please provide a valid email address (e.g. name@college.edu).");
-      return;
-    }
-
-    if (!password || password.length < 6) {
-      setError("Password must be at least 6 characters long.");
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setError("Password and confirmation password do not match.");
-      return;
-    }
-
-    if (!college.trim()) {
-      setError("Please specify your current college or university.");
-      return;
-    }
-
-    const res = authService.register({
-      name: name.trim(),
-      email: email.trim(),
+    const val = validateRegistration({
+      name,
+      email,
       password,
-      college: college.trim(),
-      education: education.trim(),
-      branch: branch.trim(),
+      confirmPassword,
+      college,
+      education,
+      branch,
     });
 
-    if (!res.success) {
-      setError(res.error || "Registration failed. Please check your inputs.");
+    if (!val.isValid) {
+      setFieldErrors(val.errors);
+      setGlobalError(val.firstError || "Please correct the highlighted errors.");
       return;
     }
 
-    router.push("/onboarding");
+    setLoading(true);
+    try {
+      const res = authService.register({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        confirmPassword,
+        college: college.trim(),
+        education: education.trim(),
+        branch: branch.trim(),
+      });
+
+      if (!res.success) {
+        setGlobalError(res.error || "Registration failed. Please check your inputs.");
+        setLoading(false);
+        return;
+      }
+
+      router.push("/dashboard");
+    } catch (err: any) {
+      setGlobalError("An unexpected error occurred during account registration.");
+      setLoading(false);
+    }
   };
 
   return (
@@ -97,14 +106,14 @@ export default function RegisterPage() {
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-6 shadow-sm rounded-3xl border border-slate-200/90 sm:px-10 space-y-4">
-          {error && (
+          {globalError && (
             <div className="p-3 rounded-xl bg-red-50 text-red-700 text-xs border border-red-200 flex items-center gap-2 animate-fade-in">
               <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
-              <span>{error}</span>
+              <span>{globalError}</span>
             </div>
           )}
 
-          <form onSubmit={handleRegister} className="space-y-3 text-xs">
+          <form onSubmit={handleRegister} className="space-y-3.5 text-xs">
             <div>
               <label className="block text-slate-700 font-semibold mb-1">Full Name</label>
               <div className="relative">
@@ -112,13 +121,23 @@ export default function RegisterPage() {
                 <input
                   type="text"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (fieldErrors.name) setFieldErrors((prev) => ({ ...prev, name: "" }));
+                  }}
                   placeholder="e.g. Sneha Patel"
                   autoComplete="name"
                   required
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium"
+                  className={`w-full pl-9 pr-3 py-2 bg-slate-50 border rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:ring-2 font-medium ${
+                    fieldErrors.name
+                      ? "border-red-300 focus:ring-red-500/20"
+                      : "border-slate-200 focus:ring-emerald-500/20"
+                  }`}
                 />
               </div>
+              {fieldErrors.name && (
+                <p className="text-[11px] text-red-600 mt-1 font-medium">{fieldErrors.name}</p>
+              )}
             </div>
 
             <div>
@@ -128,13 +147,23 @@ export default function RegisterPage() {
                 <input
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: "" }));
+                  }}
                   placeholder="student@college.edu"
                   autoComplete="email"
                   required
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium"
+                  className={`w-full pl-9 pr-3 py-2 bg-slate-50 border rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:ring-2 font-medium ${
+                    fieldErrors.email
+                      ? "border-red-300 focus:ring-red-500/20"
+                      : "border-slate-200 focus:ring-emerald-500/20"
+                  }`}
                 />
               </div>
+              {fieldErrors.email && (
+                <p className="text-[11px] text-red-600 mt-1 font-medium">{fieldErrors.email}</p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -143,15 +172,33 @@ export default function RegisterPage() {
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
                   <input
-                    type="password"
+                    type={showPassword ? "text" : "password"}
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: "" }));
+                    }}
                     placeholder="Min 6 chars"
                     autoComplete="new-password"
                     required
-                    className="w-full pl-8 pr-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium"
+                    className={`w-full pl-8 pr-8 py-2 bg-slate-50 border rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:ring-2 font-medium ${
+                      fieldErrors.password
+                        ? "border-red-300 focus:ring-red-500/20"
+                        : "border-slate-200 focus:ring-emerald-500/20"
+                    }`}
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  >
+                    {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
                 </div>
+                {fieldErrors.password && (
+                  <p className="text-[10px] text-red-600 mt-1 font-medium">{fieldErrors.password}</p>
+                )}
               </div>
 
               <div>
@@ -159,19 +206,37 @@ export default function RegisterPage() {
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
                   <input
-                    type="password"
+                    type={showConfirmPassword ? "text" : "password"}
                     value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (fieldErrors.confirmPassword) setFieldErrors((prev) => ({ ...prev, confirmPassword: "" }));
+                    }}
                     placeholder="Repeat password"
                     autoComplete="new-password"
                     required
-                    className="w-full pl-8 pr-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium"
+                    className={`w-full pl-8 pr-8 py-2 bg-slate-50 border rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:ring-2 font-medium ${
+                      fieldErrors.confirmPassword
+                        ? "border-red-300 focus:ring-red-500/20"
+                        : "border-slate-200 focus:ring-emerald-500/20"
+                    }`}
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  >
+                    {showConfirmPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
                 </div>
+                {fieldErrors.confirmPassword && (
+                  <p className="text-[10px] text-red-600 mt-1 font-medium">{fieldErrors.confirmPassword}</p>
+                )}
               </div>
             </div>
 
-            {/* Password Validation Hints (BUG-13) */}
+            {/* Password Validation Hints */}
             <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] space-y-1 text-slate-500">
               <div className="flex items-center gap-1.5">
                 <span className={password.length >= 6 ? "text-emerald-600 font-bold" : "text-slate-400"}>
@@ -191,12 +256,22 @@ export default function RegisterPage() {
                 <input
                   type="text"
                   value={college}
-                  onChange={(e) => setCollege(e.target.value)}
+                  onChange={(e) => {
+                    setCollege(e.target.value);
+                    if (fieldErrors.college) setFieldErrors((prev) => ({ ...prev, college: "" }));
+                  }}
                   placeholder="e.g. IIT Bombay / NIT Surathkal"
                   required
-                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium"
+                  className={`w-full pl-9 pr-3 py-2 bg-slate-50 border rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:ring-2 font-medium ${
+                    fieldErrors.college
+                      ? "border-red-300 focus:ring-red-500/20"
+                      : "border-slate-200 focus:ring-emerald-500/20"
+                  }`}
                 />
               </div>
+              {fieldErrors.college && (
+                <p className="text-[11px] text-red-600 mt-1 font-medium">{fieldErrors.college}</p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -222,9 +297,18 @@ export default function RegisterPage() {
 
             <button
               type="submit"
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs shadow-emerald-600/30 transition-all active:scale-98"
+              disabled={loading}
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-xs shadow-xs shadow-emerald-600/30 transition-all active:scale-98"
             >
-              Continue to Student Onboarding <ArrowRight className="w-3.5 h-3.5" />
+              {loading ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Creating Account...
+                </>
+              ) : (
+                <>
+                  Create Account & Open Dashboard <ArrowRight className="w-3.5 h-3.5" />
+                </>
+              )}
             </button>
           </form>
 

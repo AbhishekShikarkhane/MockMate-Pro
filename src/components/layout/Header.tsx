@@ -26,6 +26,7 @@ import { authService } from "@/lib/services/authService";
 import { questionService } from "@/lib/services/questionService";
 import { companyService } from "@/lib/services/companyService";
 import { jobRoleService } from "@/lib/services/jobRoleService";
+import { useAI } from "@/context/AIContext";
 import { NotificationItem, Company, JobRole, InterviewQuestion, User } from "@/types";
 
 interface HeaderProps {
@@ -35,6 +36,7 @@ interface HeaderProps {
 
 export function Header({ onOpenMobileSidebar, collapsed }: HeaderProps) {
   const router = useRouter();
+  const { isGeminiAvailable, isLoading: isAiLoading } = useAI();
   const [mounted, setMounted] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
@@ -118,9 +120,9 @@ export function Header({ onOpenMobileSidebar, collapsed }: HeaderProps) {
   const hasSearchMatches = matchingQuestions.length > 0 || matchingCompanies.length > 0 || matchingRoles.length > 0;
 
   return (
-    <header className="sticky top-0 z-30 flex items-center justify-between h-16 px-4 md:px-8 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
+    <header className="sticky top-0 z-30 flex items-center justify-between h-16 px-4 lg:px-8 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
       {/* Left: Mobile hamburger & Global quick-search */}
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={onOpenMobileSidebar}
@@ -131,7 +133,7 @@ export function Header({ onOpenMobileSidebar, collapsed }: HeaderProps) {
           <Menu className="w-5 h-5" />
         </button>
 
-        <div ref={searchContainerRef} className="relative hidden sm:block w-72 md:w-96">
+        <div ref={searchContainerRef} className="relative hidden sm:block w-48 lg:w-96">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"
@@ -225,6 +227,32 @@ export function Header({ onOpenMobileSidebar, collapsed }: HeaderProps) {
 
       {/* Right: Actions, notifications, avatar */}
       <div className="flex items-center gap-3">
+        {/* Global Automatic AI Capability Indicator */}
+        {mounted && (
+          <span
+            data-testid="header-ai-status"
+            title={
+              isGeminiAvailable
+                ? "Google Gemini AI is automatically active via server configuration"
+                : "Running on Local Deterministic Engine (configure GEMINI_API_KEY on server for live LLM)"
+            }
+            className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+              isAiLoading
+                ? "bg-slate-50 text-slate-500 border-slate-200"
+                : isGeminiAvailable
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                : "bg-slate-100 text-slate-600 border-slate-200"
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                isGeminiAvailable ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
+              }`}
+            />
+            {isAiLoading ? "Checking AI..." : isGeminiAvailable ? "Gemini AI Ready" : "Local Engine"}
+          </span>
+        )}
+
         {/* Quick Start AI Video Interview */}
         <Link
           href="/video-interview"

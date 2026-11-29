@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Sliders,
   Check,
+  AlertCircle,
 } from "lucide-react";
 import { authService } from "@/lib/services/authService";
 import { fileStorage } from "@/lib/indexedDb";
@@ -18,15 +19,27 @@ import { fileStorage } from "@/lib/indexedDb";
 interface WebcamFeedProps {
   isRecording?: boolean;
   recordingDuration?: number;
+  cameraEnabled?: boolean;
+  micEnabled?: boolean;
+  onCameraToggle?: (enabled: boolean) => void;
+  onMicToggle?: (enabled: boolean) => void;
   onAudioLevelChange?: (level: number) => void;
   onRecordingComplete?: (blob: Blob) => void;
+  onPermissionStatusChange?: (status: { video: boolean; audio: boolean; error: string | null }) => void;
+  autoStart?: boolean;
 }
 
 export function WebcamFeed({
   isRecording = false,
   recordingDuration = 0,
+  cameraEnabled: externalCameraEnabled,
+  micEnabled: externalMicEnabled,
+  onCameraToggle,
+  onMicToggle,
   onAudioLevelChange,
   onRecordingComplete,
+  onPermissionStatusChange,
+  autoStart = true,
 }: WebcamFeedProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -37,11 +50,14 @@ export function WebcamFeed({
   const animFrameRef = useRef<number | null>(null);
 
   const [hasCamera, setHasCamera] = useState(false);
-  const [cameraEnabled, setCameraEnabled] = useState(true);
-  const [micEnabled, setMicEnabled] = useState(true);
+  const [internalCameraEnabled, setInternalCameraEnabled] = useState(true);
+  const [internalMicEnabled, setInternalMicEnabled] = useState(true);
   const [permissionError, setPermissionError] = useState<string | null>(null);
   const [audioLevel, setAudioLevel] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
+
+  const cameraEnabled = externalCameraEnabled !== undefined ? externalCameraEnabled : internalCameraEnabled;
+  const micEnabled = externalMicEnabled !== undefined ? externalMicEnabled : internalMicEnabled;
 
   const currentUser = authService.getCurrentUser();
 
@@ -49,7 +65,9 @@ export function WebcamFeed({
     try {
       setPermissionError(null);
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setPermissionError("Camera API not supported in this browser.");
+        const err = "Camera and microphone API not supported in this browser environment.";
+        setPermissionError(err);
+        onPermissionStatusChange?.({ video: false, audio: false, error: err });
         return;
       }
 
@@ -63,6 +81,15 @@ export function WebcamFeed({
         videoRef.current.srcObject = stream;
       }
       setHasCamera(true);
+      onPermissionStatusChange?.({ video: true, audio: true, error: null });
+
+      // Apply initial track states
+      stream.getVideoTracks().forEach((track) => {
+        track.enabled = cameraEnabled;
+      });
+      stream.getAudioTracks().forEach((track) => {
+        track.enabled = micEnabled;
+      });
 
       // Web Audio API for real-time mic amplitude
       try {
@@ -101,19 +128,42 @@ export function WebcamFeed({
     } catch (err: any) {
       console.warn("Webcam access rejected or unavailable:", err);
       setHasCamera(false);
-      setPermissionError(
-        err.name === "NotAllowedError"
-          ? "Camera permission denied by browser. Using interactive fallback avatar."
-          : "Camera not detected. Using interactive fallback avatar."
-      );
+      const isDenied = err.name === "NotAllowedError" || err.name === "PermissionDeniedError";
+      const errMsg = isDenied
+        ? "Camera/Mic permission denied by browser. Interactive fallback avatar active."
+        : "Camera device not detected or unavailable. Interactive fallback avatar active.";
+      setPermissionError(errMsg);
+      onPermissionStatusChange?.({ video: false, audio: false, error: errMsg });
     }
   };
 
   useEffect(() => {
-    startMedia();
+    if (autoStart) {
+      startMedia();
+    }
+
+    // Monitor device disconnection (Section 4.B.6)
+    const handleDeviceChange = async () => {
+      if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const hasVideo = devices.some((d) => d.kind === "videoinput");
+          if (!hasVideo && hasCamera) {
+            setHasCamera(false);
+            setPermissionError("Camera device disconnected. Interactive fallback avatar active.");
+          }
+        } catch (_) {}
+      }
+    };
+
+    if (navigator.mediaDevices?.addEventListener) {
+      navigator.mediaDevices.addEventListener("devicechange", handleDeviceChange);
+    }
+
     return () => {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
       }
       if (audioContextRef.current) {
         audioContextRef.current.close().catch(() => {});
@@ -121,10 +171,31 @@ export function WebcamFeed({
       if (animFrameRef.current) {
         cancelAnimationFrame(animFrameRef.current);
       }
+      if (navigator.mediaDevices?.removeEventListener) {
+        navigator.mediaDevices.removeEventListener("devicechange", handleDeviceChange);
+      }
     };
-  }, []);
+  }, [autoStart]);
 
-  // Handle actual recording via MediaRecorder when isRecording changes
+  // Synchronize cameraEnabled state with live tracks
+  useEffect(() => {
+    if (streamRef.current) {
+      streamRef.current.getVideoTracks().forEach((track) => {
+        track.enabled = cameraEnabled;
+      });
+    }
+  }, [cameraEnabled]);
+
+  // Synchronize micEnabled state with live tracks
+  useEffect(() => {
+    if (streamRef.current) {
+      streamRef.current.getAudioTracks().forEach((track) => {
+        track.enabled = micEnabled;
+      });
+    }
+  }, [micEnabled]);
+
+  // Handle optional recording via MediaRecorder when isRecording changes
   useEffect(() => {
     if (isRecording && streamRef.current && typeof MediaRecorder !== "undefined") {
       try {
@@ -157,27 +228,25 @@ export function WebcamFeed({
   }, [isRecording]);
 
   const toggleCamera = () => {
+    const nextState = !cameraEnabled;
+    setInternalCameraEnabled(nextState);
     if (streamRef.current) {
-      const videoTracks = streamRef.current.getVideoTracks();
-      videoTracks.forEach((track) => {
-        track.enabled = !cameraEnabled;
+      streamRef.current.getVideoTracks().forEach((track) => {
+        track.enabled = nextState;
       });
-      setCameraEnabled(!cameraEnabled);
-    } else {
-      setCameraEnabled(!cameraEnabled);
     }
+    onCameraToggle?.(nextState);
   };
 
   const toggleMic = () => {
+    const nextState = !micEnabled;
+    setInternalMicEnabled(nextState);
     if (streamRef.current) {
-      const audioTracks = streamRef.current.getAudioTracks();
-      audioTracks.forEach((track) => {
-        track.enabled = !micEnabled;
+      streamRef.current.getAudioTracks().forEach((track) => {
+        track.enabled = nextState;
       });
-      setMicEnabled(!micEnabled);
-    } else {
-      setMicEnabled(!micEnabled);
     }
+    onMicToggle?.(nextState);
   };
 
   const formatSecs = (sec: number) => {
@@ -198,7 +267,7 @@ export function WebcamFeed({
           className="w-full h-full object-cover scale-x-[-1]"
         />
       ) : (
-        /* Fallback Candidate Avatar */
+        /* Fallback Candidate Avatar (VID-001 / VID-006) */
         <div className="flex flex-col items-center justify-center gap-4 text-center p-6 text-white">
           <div className="relative">
             <div
@@ -231,11 +300,16 @@ export function WebcamFeed({
               {currentUser?.name || "Candidate"}
             </h4>
             <p className="text-xs text-slate-400 mt-0.5">
-              {cameraEnabled ? "Connecting video device..." : "Camera disabled by candidate"}
+              {!hasCamera
+                ? "Interactive fallback avatar active (audio/text-only mode)"
+                : cameraEnabled
+                ? "Connecting video device..."
+                : "Camera disabled by candidate"}
             </p>
             {permissionError && (
-              <p className="text-[11px] text-amber-400/90 mt-2 max-w-xs bg-slate-800/80 px-2 py-1 rounded-md">
-                {permissionError}
+              <p className="text-[11px] text-amber-300 mt-2 max-w-xs bg-slate-800/90 border border-amber-500/30 px-3 py-1.5 rounded-lg flex items-center gap-1.5 mx-auto text-left">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                <span>{permissionError}</span>
               </p>
             )}
           </div>
@@ -245,7 +319,7 @@ export function WebcamFeed({
       {/* Top Header Overlay: Candidate Label & REC Indicator */}
       <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-10 pointer-events-none">
         <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/80 backdrop-blur-md border border-slate-700/60 text-white text-xs font-medium">
-          <span className="w-2 h-2 rounded-full bg-emerald-400" />
+          <span className={`w-2 h-2 rounded-full ${hasCamera && cameraEnabled ? "bg-emerald-400" : "bg-amber-400"}`} />
           <span>{currentUser?.name || "Candidate (You)"}</span>
         </div>
 
@@ -279,9 +353,10 @@ export function WebcamFeed({
           </div>
         </div>
 
-        {/* Media Control Toggles */}
+        {/* Media Control Toggles (VID-006 / VID-007) */}
         <div className="flex items-center gap-2 bg-slate-900/80 backdrop-blur-md border border-slate-700/60 p-1 rounded-xl">
           <button
+            type="button"
             onClick={toggleCamera}
             title={cameraEnabled ? "Disable Camera" : "Enable Camera"}
             className={`flex items-center justify-center w-8 h-8 rounded-lg text-xs transition-colors ${
@@ -294,6 +369,7 @@ export function WebcamFeed({
           </button>
 
           <button
+            type="button"
             onClick={toggleMic}
             title={micEnabled ? "Mute Microphone" : "Unmute Microphone"}
             className={`flex items-center justify-center w-8 h-8 rounded-lg text-xs transition-colors ${
@@ -306,6 +382,7 @@ export function WebcamFeed({
           </button>
 
           <button
+            type="button"
             onClick={() => setShowSettings(!showSettings)}
             title="AV Settings"
             className="flex items-center justify-center w-8 h-8 rounded-lg bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 text-xs transition-colors"
@@ -324,6 +401,7 @@ export function WebcamFeed({
                 <Sliders className="w-4 h-4 text-emerald-400" /> Camera & Audio Settings
               </h4>
               <button
+                type="button"
                 onClick={() => setShowSettings(false)}
                 className="text-xs text-slate-400 hover:text-white"
               >
@@ -335,7 +413,7 @@ export function WebcamFeed({
               <div>
                 <label className="block text-slate-400 mb-1">Video Input Source</label>
                 <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-200 flex items-center justify-between">
-                  <span>HD Web Camera ({hasCamera ? "Connected" : "Fallback Avatar"})</span>
+                  <span>HD Web Camera ({hasCamera ? (cameraEnabled ? "Connected" : "Toggled Off") : "Fallback Avatar Active"})</span>
                   <Check className="w-3.5 h-3.5 text-emerald-400" />
                 </div>
               </div>
@@ -349,13 +427,14 @@ export function WebcamFeed({
               </div>
 
               <div className="p-3 bg-emerald-950/40 border border-emerald-600/30 rounded-xl text-emerald-300 text-[11px] leading-relaxed">
-                MockMate Pro monitors candidate eye contact, vocal clarity, and pacing in real time with client-side analysis.
+                MockMate Pro conducts live client-side audio level and video device checks without transmitting raw video feeds to external services without consent.
               </div>
             </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-800">
             <button
+              type="button"
               onClick={() => {
                 startMedia();
                 setShowSettings(false);

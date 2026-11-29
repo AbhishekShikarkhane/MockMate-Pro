@@ -6,6 +6,8 @@ import { preparationPlanService } from "./preparationPlanService";
 import { authService } from "./authService";
 import { questionEngine } from "@/data/generators/questionEngine";
 import { evaluationEngine } from "@/data/generators/evaluationEngine";
+import { aiService } from "./aiService";
+import { getOrBuildQuestionRubric } from "@/data/generators/questionRubricEngine";
 import { InterviewSession, InterviewQuestion, InterviewAnswer, AIAnswerEvaluation } from "@/types";
 
 function getSessionsKey(userId?: string): string {
@@ -21,8 +23,8 @@ export const interviewService = {
     const key = getSessionsKey(user?.id);
 
     if (isDemo) {
-      const list = storage.get<InterviewSession[]>(key, SEED_SESSIONS);
-      if (!list || list.length <= 1) {
+      const list = storage.get<InterviewSession[] | null>(key, null);
+      if (list === null) {
         storage.set(key, SEED_SESSIONS);
         return SEED_SESSIONS;
       }
@@ -56,9 +58,13 @@ export const interviewService = {
   createSession(params: {
     company: string;
     jobRole: string;
-    interviewType: 'technical' | 'hr' | 'behavioral' | 'mock' | 'coding' | 'system-design';
+    interviewType: 'technical' | 'hr' | 'behavioral' | 'mock' | 'coding' | 'system-design' | 'mixed';
     interactionMode: 'video' | 'voice' | 'text';
     difficulty: 'easy' | 'medium' | 'hard';
+    durationMinutes?: number;
+    count?: number;
+    experienceLevel?: string;
+    skillsOrTopics?: string;
     questions?: InterviewQuestion[];
     planId?: string;
     activityId?: string;
@@ -68,6 +74,10 @@ export const interviewService = {
     const sessions = this.getSessions();
     const key = getSessionsKey(userId);
 
+    const questionCount = params.count || 3;
+    const durationMinutes = params.durationMinutes || 15;
+    const durationLimitSeconds = durationMinutes * 60;
+
     let questionsToUse = params.questions && params.questions.length > 0 ? params.questions : [];
 
     if (questionsToUse.length === 0) {
@@ -75,25 +85,29 @@ export const interviewService = {
       const generated = questionEngine.generateContextualQuestions({
         company: params.company,
         jobRole: params.jobRole,
-        technicalSkill: "Core Engineering",
-        interviewType: params.interviewType === "mock" ? "technical" : params.interviewType,
+        technicalSkill: params.skillsOrTopics || (params.interviewType === "hr" ? "Communication" : "Core Engineering"),
+        interviewType: params.interviewType === "mock" || params.interviewType === "mixed" ? "technical" : params.interviewType,
         difficulty: params.difficulty,
-        experienceLevel: "Entry to Mid Level",
-        count: 3,
+        experienceLevel: params.experienceLevel || "Entry to Mid Level",
+        count: questionCount,
       });
 
-      questionsToUse = generated.length > 0 ? generated : SEED_QUESTIONS.slice(0, 3);
+      questionsToUse = generated.length > 0 ? generated : SEED_QUESTIONS.slice(0, questionCount);
     }
 
     const newSession: InterviewSession = {
       id: `session_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       userId,
-      title: `${params.company} ${params.jobRole} AI Mock (${params.interactionMode.toUpperCase()})`,
+      title: `${params.company} ${params.jobRole} (${params.interviewType.toUpperCase()})`,
       company: params.company,
       jobRole: params.jobRole,
-      interviewType: params.interviewType,
+      interviewType: params.interviewType as any,
       interactionMode: params.interactionMode,
       difficulty: params.difficulty,
+      configuredDurationMinutes: durationMinutes,
+      durationLimitSeconds,
+      experienceLevel: params.experienceLevel || "Entry to Mid Level",
+      skillsOrTopics: params.skillsOrTopics,
       questions: questionsToUse,
       answers: [],
       currentQuestionIndex: 0,
@@ -109,77 +123,94 @@ export const interviewService = {
     return newSession;
   },
 
+  getRemainingTimeSeconds(session: InterviewSession): number {
+    const limit = session.durationLimitSeconds || (session.configuredDurationMinutes ? session.configuredDurationMinutes * 60 : 900);
+    const startMs = new Date(session.createdAt).getTime();
+    if (isNaN(startMs)) return limit;
+    const elapsed = Math.floor((Date.now() - startMs) / 1000);
+    return Math.max(0, limit - elapsed);
+  },
+
+  abandonSession(sessionId: string): InterviewSession {
+    const user = authService.getCurrentUser();
+    const sessions = this.getSessions();
+    const key = getSessionsKey(user?.id);
+    const session = sessions.find((s) => s.id === sessionId);
+    if (!session) throw new Error("Session not found");
+
+    session.status = "abandoned";
+    session.completedAt = new Date().toISOString();
+    storage.set(key, sessions);
+    return session;
+  },
+
+  setCurrentQuestionIndex(sessionId: string, index: number): void {
+    const user = authService.getCurrentUser();
+    const sessions = this.getSessions();
+    const key = getSessionsKey(user?.id);
+    const session = sessions.find((s) => s.id === sessionId);
+    if (!session) return;
+    session.currentQuestionIndex = index;
+    storage.set(key, sessions);
+  },
+
+  evaluateAnswerWithGeminiCachedServerState: undefined as boolean | undefined,
+  inFlightEvaluations: new Map<string, Promise<InterviewAnswer>>(),
+
+  async hasServerConfiguredGemini(): Promise<boolean> {
+    if (this.evaluateAnswerWithGeminiCachedServerState !== undefined) {
+      return this.evaluateAnswerWithGeminiCachedServerState;
+    }
+    const status = await aiService.ensureInitialized(false);
+    return status.available;
+  },
+
   async evaluateAnswerWithGemini(
     question: InterviewQuestion,
     answerText: string,
-    apiKey: string
+    _deprecatedClientKey: string = "",
+    timeSpentSeconds: number = 60
   ): Promise<AIAnswerEvaluation | null> {
-    try {
-      const prompt = `You are a Principal Technical Interviewer evaluating a candidate answer.
-Question: "${question.text}"
-Category: ${question.category}
-Difficulty: ${question.difficulty}
-Expected core points: "${question.expectedAnswer || "General industry standards"}"
-
-Candidate Answer:
-"${answerText}"
-
-Evaluate the answer rigorously. Return ONLY a valid JSON object with this exact structure:
-{
-  "score": 85,
-  "relevance": 90,
-  "accuracy": 88,
-  "clarity": 82,
-  "communication": 84,
-  "structure": 86,
-  "strengths": ["Clear explanation of core mechanism", "Acknowledged concurrency edge case"],
-  "weaknesses": ["Did not quantify scale or throughput", "Could structure opening more directly"],
-  "feedback": "Comprehensive response with solid technical depth.",
-  "keyPointsCovered": ["State management", "Complexity analysis"],
-  "keyPointsMissed": ["Distributed retry backoff"],
-  "suggestedImprovement": "Lead with the high-level principle before diving into implementation details.",
-  "suggestedAnswer": "High impact ideal response text here"
-}`;
-
-      const res = await fetch("/api/gemini/evaluate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apiKey, prompt }),
-      });
-
-      const data = await res.json();
-      if (res.ok && data.success) {
-        const rawText = data.text || "";
-        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-        if (jsonMatch) {
-          const parsed = JSON.parse(jsonMatch[0]);
-          return {
-            score: Math.min(100, Math.max(40, parsed.score || 80)),
-            relevance: Math.min(100, Math.max(40, parsed.relevance || 80)),
-            accuracy: Math.min(100, Math.max(40, parsed.accuracy || 80)),
-            clarity: Math.min(100, Math.max(40, parsed.clarity || 80)),
-            communication: Math.min(100, Math.max(40, parsed.communication || 80)),
-            structure: Math.min(100, Math.max(40, parsed.structure || 80)),
-            strengths: parsed.strengths || ["Addressed key elements of the prompt."],
-            weaknesses: parsed.weaknesses || ["Could provide more quantified examples."],
-            feedback: parsed.feedback || "Evaluated by Gemini AI.",
-            keyPointsCovered: parsed.keyPointsCovered || ["Primary algorithmic thesis"],
-            keyPointsMissed: parsed.keyPointsMissed || ["Edge-case boundary testing"],
-            suggestedImprovement: parsed.suggestedImprovement || "Always state tradeoffs clearly.",
-            suggestedAnswer: parsed.suggestedAnswer || question.expectedAnswer || "Structured model answer.",
-            evaluatedAt: new Date().toISOString(),
-            evaluatedBy: "gemini",
-          };
-        }
-      }
-    } catch (e) {
-      console.warn("Gemini evaluation call failed, falling back to rubric evaluation:", e);
-    }
-    return null;
+    return aiService.evaluateWithGeminiOnly(question, answerText, timeSpentSeconds);
   },
 
   evaluateAnswerLocally(question: InterviewQuestion, answerText: string, timeSpentSeconds: number = 60): AIAnswerEvaluation {
     return evaluationEngine.evaluateAnswer(question, answerText, timeSpentSeconds);
+  },
+
+  skipQuestion(sessionId: string, questionIndex: number): InterviewAnswer {
+    const user = authService.getCurrentUser();
+    const sessions = this.getSessions();
+    const key = getSessionsKey(user?.id);
+    const session = sessions.find((s) => s.id === sessionId);
+    if (!session) throw new Error("Session not found");
+
+    const question = session.questions[questionIndex];
+    if (!question) throw new Error("Question not found");
+
+    const skippedAnswer: InterviewAnswer = {
+      id: `ans_${Date.now()}_${questionIndex}`,
+      questionId: question.id,
+      questionText: question.text,
+      category: question.category,
+      answer: "",
+      skipped: true,
+      status: "SKIPPED",
+      timeSpentSeconds: 0,
+      score: null,
+      aiEvaluation: undefined,
+      submittedAt: new Date().toISOString(),
+    };
+
+    const existingIdx = session.answers.findIndex((a) => a.questionId === question.id);
+    if (existingIdx >= 0) {
+      session.answers[existingIdx] = skippedAnswer;
+    } else {
+      session.answers.push(skippedAnswer);
+    }
+
+    storage.set(key, sessions);
+    return skippedAnswer;
   },
 
   async submitAnswer(
@@ -195,44 +226,90 @@ Evaluate the answer rigorously. Return ONLY a valid JSON object with this exact 
     if (!session) throw new Error("Session not found");
 
     const question = session.questions[questionIndex];
+    if (!question) throw new Error("Question not found");
     const isSkipped = !answerText || !answerText.trim();
 
-    // Check if Gemini API key is configured
-    const apiKey = questionService.getSavedApiKey();
-    let aiEvaluation: AIAnswerEvaluation | null = null;
-
-    if (!isSkipped && apiKey && apiKey.length > 15) {
-      aiEvaluation = await this.evaluateAnswerWithGemini(question, answerText, apiKey);
+    // Skipped questions must NEVER invoke Gemini or the evaluation engine and must have score: null
+    if (isSkipped) {
+      return this.skipQuestion(sessionId, questionIndex);
     }
 
-    if (!aiEvaluation) {
-      aiEvaluation = this.evaluateAnswerLocally(question, answerText, timeSpentSeconds);
+    // Prevent duplicate concurrent requests for the exact same session + question + answer
+    const trimmedAns = answerText.trim();
+    const requestDedupKey = `${sessionId}::${question.id}::${trimmedAns}`;
+    const existingPending = this.inFlightEvaluations.get(requestDedupKey);
+    if (existingPending) {
+      return existingPending;
     }
 
-    const answer: InterviewAnswer = {
-      id: `ans_${Date.now()}_${questionIndex}`,
-      questionId: question.id,
-      questionText: question.text,
-      category: question.category,
-      answer: answerText,
-      skipped: isSkipped,
-      timeSpentSeconds,
-      score: aiEvaluation.score,
-      aiEvaluation,
-      submittedAt: new Date().toISOString(),
-    };
+    const workPromise = (async (): Promise<InterviewAnswer> => {
+      const existingSameAnswer = session.answers.find(
+        (a) =>
+          a.questionId === question.id &&
+          !a.skipped &&
+          a.status !== "SKIPPED" &&
+          (a.answer || "").trim() === trimmedAns &&
+          a.aiEvaluation
+      );
+      if (existingSameAnswer) {
+        return existingSameAnswer;
+      }
 
-    // Replace or push answer
-    const existingIdx = session.answers.findIndex((a) => a.questionId === question.id);
-    if (existingIdx >= 0) {
-      session.answers[existingIdx] = answer;
-    } else {
-      session.answers.push(answer);
+      // Avoid unnecessary AI API calls on invalid/gibberish inputs via fast pre-check (Phase 10)
+      const preCheck = evaluationEngine.validateAnswerPreCheck(question, answerText);
+
+      // Check server-side GEMINI_API_KEY configuration without reading or transmitting browser-stored secrets
+      const hasServerKey = preCheck.isValid ? await this.hasServerConfiguredGemini() : false;
+      let aiEvaluation: AIAnswerEvaluation | null = null;
+
+      if (preCheck.isValid && hasServerKey) {
+        aiEvaluation = await this.evaluateAnswerWithGemini(
+          question,
+          answerText,
+          "",
+          timeSpentSeconds
+        );
+      }
+
+      if (!aiEvaluation) {
+        aiEvaluation = this.evaluateAnswerLocally(question, answerText, timeSpentSeconds);
+      }
+
+      const answer: InterviewAnswer = {
+        id: `ans_${Date.now()}_${questionIndex}`,
+        questionId: question.id,
+        questionText: question.text,
+        category: question.category,
+        answer: answerText,
+        skipped: false,
+        status: "ANSWERED",
+        timeSpentSeconds,
+        score: aiEvaluation.score,
+        aiEvaluation,
+        submittedAt: new Date().toISOString(),
+      };
+
+      // Replace or push answer strictly by questionId
+      const currentSessions = this.getSessions();
+      const currentSession = currentSessions.find((s) => s.id === sessionId) || session;
+      const existingIdx = currentSession.answers.findIndex((a) => a.questionId === question.id);
+      if (existingIdx >= 0) {
+        currentSession.answers[existingIdx] = answer;
+      } else {
+        currentSession.answers.push(answer);
+      }
+
+      currentSession.durationSeconds += timeSpentSeconds;
+      storage.set(key, currentSessions);
+      return answer;
+    })();
+
+    this.inFlightEvaluations.set(requestDedupKey, workPromise);
+    try {
+      return await workPromise;
+    } finally {
+      this.inFlightEvaluations.delete(requestDedupKey);
     }
-
-    session.durationSeconds += timeSpentSeconds;
-    storage.set(key, sessions);
-    return answer;
   },
 
   finishSession(sessionId: string): InterviewSession {
@@ -242,18 +319,70 @@ Evaluate the answer rigorously. Return ONLY a valid JSON object with this exact 
     const session = sessions.find((s) => s.id === sessionId);
     if (!session) throw new Error("Session not found");
 
-    const validAnswers = session.answers.filter((a) => !a.skipped && a.score);
-    const avgScore = validAnswers.length > 0
-      ? Math.round(validAnswers.reduce((acc, a) => acc + (a.score || 0), 0) / validAnswers.length)
+    const isSkippedEntry = (a: InterviewAnswer) =>
+      Boolean(a.skipped || a.status === "SKIPPED" || !a.answer || !a.answer.trim());
+
+    // Normalize skipped records so they never carry stale numeric scores or AI evaluation payloads
+    session.answers = session.answers.map((a) => {
+      if (isSkippedEntry(a)) {
+        return {
+          ...a,
+          answer: "",
+          skipped: true,
+          status: "SKIPPED" as const,
+          score: null,
+          aiEvaluation: undefined,
+        };
+      }
+      return {
+        ...a,
+        skipped: false,
+        status: a.status ?? ("ANSWERED" as const),
+      };
+    });
+
+    const totalQuestions = session.questions.length;
+    const answeredRecords = session.answers.filter(
+      (a) => !a.skipped && a.status !== "SKIPPED" && typeof a.score === "number" && !isNaN(a.score) && Boolean(a.answer?.trim())
+    );
+    const validScores = answeredRecords
+      .map((a) => a.score)
+      .filter((s): s is number => typeof s === "number" && !isNaN(s));
+
+    const answeredCount = answeredRecords.length;
+    const skippedRecords = session.answers.filter((a) => a.skipped || a.status === "SKIPPED");
+    const recordedQuestionIds = new Set(session.answers.map((a) => a.questionId));
+    const unansweredCount = session.questions.filter((q) => !recordedQuestionIds.has(q.id)).length;
+    const skippedCount = skippedRecords.length + unansweredCount;
+
+    // Genuine 0% remains 0%, valid average otherwise; skipped questions excluded from numerator and denominator
+    const avgScore = validScores.length > 0
+      ? Math.round(validScores.reduce((acc, s) => acc + s, 0) / validScores.length)
       : 0;
+
+    // Extract aggregated strengths & improvement areas
+    const strengths = Array.from(new Set(answeredRecords.flatMap((a) => a.aiEvaluation?.strengths || []))).slice(0, 4);
+    const improvements = Array.from(new Set(answeredRecords.flatMap((a) => a.aiEvaluation?.weaknesses || []))).slice(0, 4);
+    const recommendedSkills = Array.from(new Set(answeredRecords.flatMap((a) => a.aiEvaluation?.keyPointsMissed || []))).slice(0, 4);
 
     session.status = "completed";
     session.overallScore = avgScore;
+    session.answeredCount = answeredCount;
+    session.skippedCount = skippedCount;
+    session.unansweredCount = unansweredCount;
+    session.strengths = strengths.length > 0 ? strengths : ["Attempted mock session under timed interview conditions."];
+    session.improvements = improvements.length > 0 ? improvements : ["Practice elaborating on technical trade-offs and complexity analysis."];
+    session.recommendedSkills = recommendedSkills.length > 0 ? recommendedSkills : session.questions.flatMap((q) => q.tags).slice(0, 4);
+    session.nextRecommendations = [
+      "Review the question model answers and practice restructuring your responses.",
+      "Conduct another technical round focusing on weak conceptual areas.",
+    ];
     session.completedAt = new Date().toISOString();
-    if (validAnswers.length === 0) {
+
+    if (answeredCount === 0) {
       session.summaryFeedback = "Session completed with all questions skipped or unattempted. Final score is 0/100. Practice again under timed conditions to establish your baseline competency score.";
     } else {
-      session.summaryFeedback = `Comprehensive evaluation complete. Candidate achieved an overall score of ${avgScore}/100 across ${validAnswers.length} answered prompt(s).`;
+      session.summaryFeedback = `Comprehensive evaluation complete. Candidate achieved an overall score of ${avgScore}/100 across ${answeredCount} answered prompt(s).`;
     }
 
     storage.set(key, sessions);

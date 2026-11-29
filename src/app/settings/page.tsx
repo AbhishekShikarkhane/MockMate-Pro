@@ -13,17 +13,28 @@ import {
   Save,
   Trash2,
   Sparkles,
+  Volume2,
+  VolumeX,
+  Camera,
+  CameraOff,
+  Mic,
+  MicOff,
+  Bell,
+  BellOff,
+  Video,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { storage } from "@/lib/storage";
 import { authService } from "@/lib/services/authService";
 import { profileService } from "@/lib/services/profileService";
 import { questionService } from "@/lib/services/questionService";
+import { mediaPreferencesService, DEFAULT_MEDIA_PREFERENCES } from "@/lib/services/mediaPreferencesService";
+import { useAI } from "@/context/AIContext";
+import { UserMediaPreferences } from "@/types";
 import { ensureDatasetsInitialized } from "@/data/seed";
 
 export default function SettingsPage() {
-  const [apiKey, setApiKey] = useState("");
-  const [lastVerifiedKey, setLastVerifiedKey] = useState<string | null>(null);
+  const { isGeminiAvailable: isConnected, verifyConnection } = useAI();
   const [testingKey, setTestingKey] = useState(false);
   const [testResult, setTestResult] = useState<{ valid: boolean; message: string; errorType?: string } | null>(null);
 
@@ -35,88 +46,41 @@ export default function SettingsPage() {
   const [resetSuccess, setResetSuccess] = useState(false);
   const [savedSettingsMsg, setSavedSettingsMsg] = useState<string | null>(null);
 
+  // User-scoped Media Preferences
+  const [mediaPrefs, setMediaPrefs] = useState<UserMediaPreferences>(DEFAULT_MEDIA_PREFERENCES);
+
   useEffect(() => {
-    const saved = questionService.getSavedApiKey();
-    setApiKey(saved);
-    if (saved && questionService.isKeyVerified()) {
-      setLastVerifiedKey(saved);
-    }
+    // Purge any legacy client-stored Gemini keys so secrets never reside in browser storage
+    questionService.purgeLegacyKeys();
     setAiStrictness(storage.get("mockmate_ai_strictness", "Balanced (Senior Interviewer)"));
     setVoiceSpeed(storage.get("mockmate_voice_speed", "1.0x"));
+    setMediaPrefs(mediaPreferencesService.getPreferences());
   }, []);
 
-  const handleTestApiKey = async () => {
-    const trimmed = apiKey.trim();
-    if (!trimmed) {
-      setTestResult({
-        valid: false,
-        errorType: "empty_key",
-        message: "Your Gemini API key could not be authenticated. Check your AI settings.",
-      });
-      return;
-    }
+  const handleUpdateMediaPref = <K extends keyof UserMediaPreferences>(key: K, value: UserMediaPreferences[K]) => {
+    const updated = mediaPreferencesService.savePreferences({ [key]: value });
+    setMediaPrefs(updated);
+    setSavedSettingsMsg("Media preferences updated and saved to your candidate account.");
+    setTimeout(() => setSavedSettingsMsg(null), 3000);
+  };
 
+  const handleTestServerConnection = async () => {
     setTestingKey(true);
     setTestResult(null);
-    const res = await questionService.testGeminiApiKey(trimmed);
+    const res = await verifyConnection();
     setTestResult(res);
-    if (res.valid) {
-      setLastVerifiedKey(trimmed);
-    } else {
-      setLastVerifiedKey(null);
-    }
     setTestingKey(false);
   };
 
-  const handleSaveApiKey = async () => {
-    const trimmed = apiKey.trim();
-
+  const handleSavePreferences = () => {
     storage.set("mockmate_ai_strictness", aiStrictness);
     storage.set("mockmate_voice_speed", voiceSpeed);
-
-    if (!trimmed) {
-      questionService.clearApiKey();
-      setLastVerifiedKey(null);
-      setTestResult(null);
-      setSavedSettingsMsg("Settings saved. MockMate will use the local Curated Demo Engine.");
-      setTimeout(() => setSavedSettingsMsg(null), 3500);
-      return;
-    }
-
-    // If key is already verified in this session
-    if (lastVerifiedKey === trimmed) {
-      questionService.saveApiKey(trimmed, true);
-      setSavedSettingsMsg("Settings and verified Gemini API key saved successfully!");
-      setTimeout(() => setSavedSettingsMsg(null), 3500);
-      return;
-    }
-
-    // Validate key before saving
-    setTestingKey(true);
-    setTestResult(null);
-    const res = await questionService.testGeminiApiKey(trimmed);
-    setTestingKey(false);
-    setTestResult(res);
-
-    if (res.valid) {
-      setLastVerifiedKey(trimmed);
-      questionService.saveApiKey(trimmed, true);
-      setSavedSettingsMsg("Key verified and saved successfully!");
-      setTimeout(() => setSavedSettingsMsg(null), 3500);
-    } else {
-      setLastVerifiedKey(null);
-      // DO NOT save invalid key as successfully configured
-      questionService.clearApiKey();
-    }
-  };
-
-  const handleClearApiKey = () => {
-    setApiKey("");
-    setLastVerifiedKey(null);
-    setTestResult(null);
-    questionService.clearApiKey();
-    setSavedSettingsMsg("API key cleared. MockMate is now operating in Curated Demo Mode.");
-    setTimeout(() => setSavedSettingsMsg(null), 3000);
+    setSavedSettingsMsg(
+      isConnected
+        ? "Preferences saved. Server-side Gemini API integration is automatically active."
+        : "Preferences saved. MockMate will use the local Curated Demo Engine."
+    );
+    setTimeout(() => setSavedSettingsMsg(null), 3500);
   };
 
   const handleConfirmReset = () => {
@@ -130,8 +94,6 @@ export default function SettingsPage() {
       window.location.reload();
     }, 1500);
   };
-
-  const isConnected = !!lastVerifiedKey && lastVerifiedKey === apiKey.trim();
 
   return (
     <AppShell>
@@ -171,58 +133,47 @@ export default function SettingsPage() {
               <Key className="w-4 h-4 text-emerald-600" /> Google Gemini API Configuration
             </h2>
             <span
+              data-testid="settings-ai-status"
               className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-md border ${
                 isConnected
                   ? "bg-emerald-100 text-emerald-900 border-emerald-300"
                   : "bg-slate-100 text-slate-700 border-slate-200"
               }`}
             >
-              {isConnected ? "Gemini API Active" : "Curated Demo Mode (Offline)"}
+              {isConnected ? "Gemini API Active (Automatic)" : "Curated Demo Mode (Offline)"}
             </span>
           </div>
 
           <p className="text-slate-600 leading-relaxed">
-            MockMate Pro operates seamlessly offline using its built-in Curated Demo Engine. Optionally, you can connect your Google Gemini API key to enable live LLM question synthesis and answer evaluation.
+            {isConnected
+              ? "Server-side Google Gemini AI is detected and automatically active across Dashboard, Question Generator, Interview Practice, Video Interview, and Analytics — no manual Settings activation is needed."
+              : "MockMate Pro operates seamlessly offline using its built-in Curated Demo Engine. Configure GEMINI_API_KEY in server environment (.env.local) to enable automatic live AI across the entire platform."}
           </p>
 
           <div className="space-y-3">
-            <label className="block text-slate-700 font-semibold">Gemini API Key</label>
-            <div className="flex flex-wrap sm:flex-nowrap gap-2">
-              <input
-                type="password"
-                value={apiKey}
-                onChange={(e) => {
-                  setApiKey(e.target.value);
-                  setTestResult(null);
-                }}
-                placeholder="AQ... or AIza... (Paste your Google Gemini API key here)"
-                className="flex-1 min-w-[200px] p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-mono text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-              />
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-600 text-[11px] leading-relaxed space-y-1.5">
+              <p className="font-semibold text-slate-800">Server-Side Security Enforcement (<code className="text-emerald-700 font-mono">GEMINI_API_KEY</code>):</p>
+              <p>
+                API keys are configured strictly via the server-side <code className="text-emerald-700 font-mono font-semibold">GEMINI_API_KEY</code> environment variable in <code className="text-emerald-700 font-mono font-semibold">.env.local</code>. Keys are never persisted in browser <code className="font-mono">localStorage</code> or <code className="font-mono">sessionStorage</code>, and never transmitted in client requests.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
                 type="button"
-                onClick={handleTestApiKey}
-                disabled={testingKey || !apiKey.trim()}
+                onClick={handleTestServerConnection}
+                disabled={testingKey}
                 className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold transition-colors disabled:opacity-50"
               >
-                {testingKey ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Verify Key"}
+                {testingKey ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Verify Server Connection"}
               </button>
-              {apiKey.trim() && (
-                <button
-                  type="button"
-                  onClick={handleClearApiKey}
-                  title="Clear key and switch to Demo Mode"
-                  className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-red-50 text-slate-600 hover:text-red-700 transition-colors"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              )}
               <button
                 type="button"
-                onClick={handleSaveApiKey}
+                onClick={handleSavePreferences}
                 disabled={testingKey}
                 className="flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition-all shadow-xs disabled:opacity-50"
               >
-                <Save className="w-3.5 h-3.5" /> Save
+                <Save className="w-3.5 h-3.5" /> Save Preferences
               </button>
             </div>
 
@@ -294,7 +245,117 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* Section 3: Visual Theme */}
+        {/* Section 3: Interview Audio & Video Preferences */}
+        <div className="p-6 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-4 text-xs">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Video className="w-4 h-4 text-emerald-600" /> Video & Audio Session Preferences
+            </h2>
+            <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-md border border-emerald-200">
+              User-Scoped Persistence
+            </span>
+          </div>
+
+          <p className="text-slate-600 leading-relaxed">
+            Configure your default camera, microphone, speech synthesis, and audio feedback behaviors for AI Video Interviews. Settings persist across page reloads and candidate sessions.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Speech Synthesis */}
+            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between">
+              <div>
+                <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                  <Volume2 className="w-4 h-4 text-emerald-600" /> AI Question Speech Readout
+                </span>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Reads aloud interview prompts using speech synthesis
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleUpdateMediaPref("speechSynthesisEnabled", !mediaPrefs.speechSynthesisEnabled)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                  mediaPrefs.speechSynthesisEnabled
+                    ? "bg-emerald-600 text-white border-emerald-700"
+                    : "bg-slate-200 text-slate-700 border-slate-300"
+                }`}
+              >
+                {mediaPrefs.speechSynthesisEnabled ? "Enabled" : "Muted"}
+              </button>
+            </div>
+
+            {/* Completion Sound */}
+            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between">
+              <div>
+                <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                  <Bell className="w-4 h-4 text-emerald-600" /> Completion Chime
+                </span>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Plays harmonic chime upon interview evaluation
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleUpdateMediaPref("completionSoundEnabled", !mediaPrefs.completionSoundEnabled)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                  mediaPrefs.completionSoundEnabled
+                    ? "bg-emerald-600 text-white border-emerald-700"
+                    : "bg-slate-200 text-slate-700 border-slate-300"
+                }`}
+              >
+                {mediaPrefs.completionSoundEnabled ? "Enabled" : "Muted"}
+              </button>
+            </div>
+
+            {/* Default Camera Preference */}
+            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between">
+              <div>
+                <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                  <Camera className="w-4 h-4 text-emerald-600" /> Default Camera State
+                </span>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Initial video stream state when entering video room
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleUpdateMediaPref("cameraEnabled", !mediaPrefs.cameraEnabled)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                  mediaPrefs.cameraEnabled
+                    ? "bg-emerald-600 text-white border-emerald-700"
+                    : "bg-slate-200 text-slate-700 border-slate-300"
+                }`}
+              >
+                {mediaPrefs.cameraEnabled ? "On by Default" : "Off by Default"}
+              </button>
+            </div>
+
+            {/* Default Mic Preference */}
+            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between">
+              <div>
+                <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                  <Mic className="w-4 h-4 text-emerald-600" /> Default Microphone State
+                </span>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Initial microphone state when entering video room
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleUpdateMediaPref("microphoneEnabled", !mediaPrefs.microphoneEnabled)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                  mediaPrefs.microphoneEnabled
+                    ? "bg-emerald-600 text-white border-emerald-700"
+                    : "bg-slate-200 text-slate-700 border-slate-300"
+                }`}
+              >
+                {mediaPrefs.microphoneEnabled ? "Unmuted" : "Muted"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Section 4: Visual Theme */}
         <div className="p-6 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-4 text-xs">
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2 pb-2 border-b border-slate-100">
             <Palette className="w-4 h-4 text-emerald-600" /> Design System & Color Palette

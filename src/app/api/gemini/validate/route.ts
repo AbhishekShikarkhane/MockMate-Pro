@@ -1,16 +1,60 @@
 import { NextResponse } from "next/server";
 import { classifyGeminiResponse } from "@/lib/geminiErrors";
 
-export async function POST(request: Request) {
+export async function GET() {
   try {
-    const body = await request.json().catch(() => ({}));
-    const key = (body?.apiKey || "").trim();
+    const envKey = (process.env.GEMINI_API_KEY || "").trim();
+    if (!envKey) {
+      return NextResponse.json({
+        isServerConfigured: false,
+        valid: false,
+        message: "No server-side Gemini API key configured. Use AI Settings or Curated Demo Mode.",
+      });
+    }
+
+    const isTruncated = envKey.includes("...") || envKey.endsWith("…") || envKey.length < 25;
+    if (isTruncated) {
+      return NextResponse.json({
+        isServerConfigured: false,
+        valid: false,
+        errorType: "invalid_key",
+        message: "Server environment GEMINI_API_KEY appears incomplete or truncated.",
+      });
+    }
+
+    return NextResponse.json({
+      isServerConfigured: true,
+      valid: true,
+      keyHint: "Server Environment Configured",
+      message: "Server-side Gemini API Key configured and active.",
+    });
+  } catch (err) {
+    return NextResponse.json({
+      isServerConfigured: false,
+      valid: false,
+      message: "Unable to inspect server-side key configuration.",
+    });
+  }
+}
+
+export async function POST() {
+  try {
+    // Strictly read GEMINI_API_KEY from server environment — never accept browser-supplied keys
+    const key = (process.env.GEMINI_API_KEY || "").trim();
 
     if (!key) {
       return NextResponse.json({
         valid: false,
         errorType: "empty_key",
         message: "Your Gemini API key could not be authenticated. Check your AI settings.",
+      });
+    }
+
+    if (key.includes("...") || key.endsWith("…") || key.length < 25) {
+      return NextResponse.json({
+        valid: false,
+        errorType: "invalid_key",
+        message: "Server environment GEMINI_API_KEY appears incomplete or truncated.",
       });
     }
 

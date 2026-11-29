@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import {
   User,
   GraduationCap,
@@ -13,133 +14,271 @@ import {
   Plus,
   Trash2,
   RefreshCw,
-  ExternalLink,
-  Image as ImageIcon,
-  Building2,
-  Sparkles,
+  Award,
+  Trophy,
+  Layers,
+  AlertCircle,
+  FileText,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
-import { profileService } from "@/lib/services/profileService";
-import { authService } from "@/lib/services/authService";
-import { UserProfile, TechnicalSkill, ProjectItem, ExperienceItem, EducationItem } from "@/types";
+import { ProfileIntelligencePanel } from "@/components/profile/ProfileIntelligencePanel";
+import { profileService, normalizeUserProfile } from "@/lib/services/profileService";
+import {
+  UserProfile,
+  TechnicalSkill,
+  ProjectItem,
+  ExperienceItem,
+  EducationItem,
+  CertificationItem,
+  AchievementItem,
+  OptionalSectionEntry,
+  ProfileValidationIssue,
+} from "@/types";
 
 export default function ProfilePage() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [savedMessage, setSavedMessage] = useState(false);
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [softSkillDraft, setSoftSkillDraft] = useState("");
+  const [showOptionalSections, setShowOptionalSections] = useState(false);
 
   useEffect(() => {
-    setProfile(profileService.getProfile());
+    const loaded = profileService.getProfile();
+    setProfile(loaded);
+    const hasOpt =
+      (loaded.optionalSections?.leadership?.length || 0) > 0 ||
+      (loaded.optionalSections?.volunteering?.length || 0) > 0 ||
+      (loaded.optionalSections?.extracurriculars?.length || 0) > 0 ||
+      (loaded.optionalSections?.publications?.length || 0) > 0;
+    setShowOptionalSections(hasOpt);
   }, []);
+
+  if (!profile) return null;
+
+  const normalized = normalizeUserProfile(profile);
+  const validation = profileService.validateProfileData(normalized);
+  const completeness = profileService.getCompletenessReport(normalized);
+
+  const jumpToSection = (sectionKey: ProfileValidationIssue["section"]) => {
+    const el = document.getElementById(`section-${sectionKey}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!profile) return;
-    profileService.saveProfile(profile);
-    setSavedMessage(true);
-    setTimeout(() => setSavedMessage(false), 3000);
+    setSavedMessage(null);
+    setSaveError(null);
+
+    const check = profileService.validateProfileData(normalized);
+    if (!check.isValid) {
+      setSaveError(check.errors[0]?.message || "Please resolve profile validation errors before saving.");
+      jumpToSection(check.errors[0]?.section || "personal");
+      return;
+    }
+
+    const updated = profileService.saveProfile(normalized);
+    setProfile(updated);
+    setSavedMessage("Profile validated and saved! Changes sync automatically to Resume Builder and AI workflows.");
+    setTimeout(() => setSavedMessage(null), 4000);
   };
 
   const handleReset = () => {
+    setSaveError(null);
     const res = profileService.resetToDefault();
     setProfile(res);
+    setSavedMessage("Profile reset to default baseline.");
+    setTimeout(() => setSavedMessage(null), 3000);
   };
 
-  // Skill management
+  // Technical Skill management
   const addSkill = () => {
-    if (!profile) return;
-    const newSkill: TechnicalSkill = {
-      skillName: "New Technical Skill",
-      category: "Languages",
-      proficiencyLevel: "intermediate",
-    };
     setProfile({
-      ...profile,
-      technicalSkills: [...profile.technicalSkills, newSkill],
+      ...normalized,
+      technicalSkills: [
+        ...normalized.technicalSkills,
+        { skillName: "", category: "Languages", proficiencyLevel: "intermediate" },
+      ],
     });
   };
 
   const removeSkill = (index: number) => {
-    if (!profile) return;
-    const updated = [...profile.technicalSkills];
+    const updated = [...normalized.technicalSkills];
     updated.splice(index, 1);
-    setProfile({ ...profile, technicalSkills: updated });
+    setProfile({ ...normalized, technicalSkills: updated });
+  };
+
+  // Soft Skill management
+  const addSoftSkill = () => {
+    const val = softSkillDraft.trim();
+    if (!val) return;
+    const currentSoft = normalized.softSkills || [];
+    if (!currentSoft.some((s) => s.toLowerCase() === val.toLowerCase())) {
+      setProfile({ ...normalized, softSkills: [...currentSoft, val] });
+    }
+    setSoftSkillDraft("");
+  };
+
+  const removeSoftSkill = (idx: number) => {
+    const currentSoft = [...(normalized.softSkills || [])];
+    currentSoft.splice(idx, 1);
+    setProfile({ ...normalized, softSkills: currentSoft });
   };
 
   // Project management
   const addProject = () => {
-    if (!profile) return;
     const newProject: ProjectItem = {
-      projectTitle: "New Project",
-      description: "Brief summary of problem solved, architecture, and tradeoffs.",
-      technologies: ["React", "TypeScript", "Node.js"],
-      repositoryUrl: "https://github.com/candidate/project",
+      projectTitle: "New Engineering Project",
+      description: "Concise summary explaining problem solved, implementation architecture, and measurable outcomes.",
+      technologies: ["React", "TypeScript"],
+      role: "Full-Stack Developer",
+      duration: "",
+      problemSolved: "",
+      implementationDetails: "",
+      measurableImpact: "",
+      repositoryUrl: "",
       projectUrl: "",
     };
     setProfile({
-      ...profile,
-      projects: [...profile.projects, newProject],
+      ...normalized,
+      projects: [...normalized.projects, newProject],
     });
   };
 
   const removeProject = (index: number) => {
-    if (!profile) return;
-    const updated = [...profile.projects];
+    const updated = [...normalized.projects];
     updated.splice(index, 1);
-    setProfile({ ...profile, projects: updated });
+    setProfile({ ...normalized, projects: updated });
   };
 
   // Experience management
   const addExperience = () => {
-    if (!profile) return;
     const newExp: ExperienceItem = {
-      organization: "Tech Organization",
+      organization: "Organization Name",
       jobTitle: "Software Engineering Intern",
       employmentType: "internship",
       startDate: "2025-05-01",
       endDate: "2025-07-31",
       currentRoleStatus: false,
-      description: "Engineered scalable features and improved pipeline latency.",
-      technologiesUsed: ["TypeScript", "Next.js", "SQL"],
+      description: "Engineered reliable software components and documented measurable outcomes.",
+      responsibilities: [],
+      achievements: [],
+      measurableResults: [],
+      technologiesUsed: ["TypeScript"],
     };
     setProfile({
-      ...profile,
-      experience: [...profile.experience, newExp],
+      ...normalized,
+      experience: [...normalized.experience, newExp],
     });
   };
 
   const removeExperience = (index: number) => {
-    if (!profile) return;
-    const updated = [...profile.experience];
+    const updated = [...normalized.experience];
     updated.splice(index, 1);
-    setProfile({ ...profile, experience: updated });
+    setProfile({ ...normalized, experience: updated });
   };
 
   // Education management
   const addEducation = () => {
-    if (!profile) return;
     const newEdu: EducationItem = {
-      institutionName: "University / College",
-      degreeOrQualification: "Degree & Specialization",
+      institutionName: "University / Institute",
+      degreeOrQualification: "B.Tech in Computer Science",
       branchOrSpecialization: "Computer Science",
       startYear: 2022,
       graduationYear: 2026,
       currentStudyStatus: true,
-      gradeOrPercentage: "8.5 CGPA",
+      gradeOrPercentage: "",
+      relevantCoursework: [],
     };
     setProfile({
-      ...profile,
-      education: [...profile.education, newEdu],
+      ...normalized,
+      education: [...normalized.education, newEdu],
     });
   };
 
   const removeEducation = (index: number) => {
-    if (!profile || profile.education.length <= 1) return;
-    const updated = [...profile.education];
+    if (normalized.education.length <= 1) return;
+    const updated = [...normalized.education];
     updated.splice(index, 1);
-    setProfile({ ...profile, education: updated });
+    setProfile({ ...normalized, education: updated });
   };
 
-  if (!profile) return null;
+  // Certification management
+  const addCertification = () => {
+    const nextCert: CertificationItem = {
+      certificationName: "Certification Name",
+      issuingOrganization: "Issuing Organization",
+      issueDate: "",
+      credentialId: "",
+      credentialUrl: "",
+    };
+    setProfile({
+      ...normalized,
+      certifications: [...normalized.certifications, nextCert],
+    });
+  };
+
+  const removeCertification = (index: number) => {
+    const updated = [...normalized.certifications];
+    updated.splice(index, 1);
+    setProfile({ ...normalized, certifications: updated });
+  };
+
+  // Achievement management
+  const addAchievement = () => {
+    const nextAch: AchievementItem = {
+      title: "Achievement / Honor Title",
+      category: "accomplishment",
+      issuerOrContext: "",
+      date: "",
+      description: "",
+    };
+    setProfile({
+      ...normalized,
+      achievements: [...(normalized.achievements || []), nextAch],
+    });
+  };
+
+  const removeAchievement = (index: number) => {
+    const updated = [...(normalized.achievements || [])];
+    updated.splice(index, 1);
+    setProfile({ ...normalized, achievements: updated });
+  };
+
+  // Optional Section helpers
+  const addOptionalEntry = (key: "leadership" | "volunteering" | "extracurriculars" | "publications") => {
+    setShowOptionalSections(true);
+    const currentList = normalized.optionalSections?.[key] || [];
+    const entry: OptionalSectionEntry = {
+      title: "",
+      organizationOrVenue: "",
+      dateOrDuration: "",
+      description: "",
+    };
+    setProfile({
+      ...normalized,
+      optionalSections: {
+        ...normalized.optionalSections,
+        [key]: [...currentList, entry],
+      },
+    });
+  };
+
+  const removeOptionalEntry = (
+    key: "leadership" | "volunteering" | "extracurriculars" | "publications",
+    idx: number
+  ) => {
+    const currentList = [...(normalized.optionalSections?.[key] || [])];
+    currentList.splice(idx, 1);
+    setProfile({
+      ...normalized,
+      optionalSections: {
+        ...normalized.optionalSections,
+        [key]: currentList,
+      },
+    });
+  };
 
   const avatarOptions = [
     "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
@@ -156,17 +295,24 @@ export default function ProfilePage() {
           <div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 text-xs font-semibold border border-emerald-200">
               <User className="w-3.5 h-3.5 text-emerald-600" />
-              Candidate Profile
+              Master Candidate Profile
             </div>
             <h1 className="text-xl md:text-2xl font-bold text-slate-900 mt-1">
               Student Profile & Credentials
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Keep your credentials, projects, and target roles current. MockMate AI personalizes question depth and rubric scoring to this profile.
+              Master career record powering personalized MockMate AI interviews and Resume Intelligence generation.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/resume?tab=generate"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-bold transition-colors"
+            >
+              <FileText className="w-3.5 h-3.5" /> Resume Builder
+            </Link>
+
             <button
               type="button"
               onClick={handleReset}
@@ -177,6 +323,7 @@ export default function ProfilePage() {
 
             <button
               type="submit"
+              data-testid="save-profile-btn"
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs shadow-emerald-600/30 transition-all active:scale-98"
             >
               <Save className="w-4 h-4" /> Save Profile
@@ -184,26 +331,46 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        {savedMessage && (
-          <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-xl text-xs font-medium flex items-center gap-2 animate-fade-in">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            Profile updated and persisted successfully! Dashboard and header reflect your changes.
+        {saveError && (
+          <div
+            data-testid="profile-save-error"
+            className="p-3.5 bg-red-50 border border-red-200 text-red-800 rounded-xl text-xs font-semibold flex items-center gap-2"
+          >
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <span>{saveError}</span>
           </div>
         )}
 
-        {/* Section 1: Personal Details & Avatar */}
-        <div className="p-6 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
+        {savedMessage && (
+          <div
+            data-testid="profile-save-success"
+            className="p-3.5 bg-emerald-50 border border-emerald-300 text-emerald-800 rounded-xl text-xs font-medium flex items-center gap-2"
+          >
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{savedMessage}</span>
+          </div>
+        )}
+
+        {/* Live Completeness & Validation Diagnostics */}
+        <ProfileIntelligencePanel
+          completeness={completeness}
+          validation={validation}
+          onJumpToSection={jumpToSection}
+        />
+
+        {/* Section 1: Personal Details, Contact & Professional Links */}
+        <div id="section-personal" className="p-6 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2 pb-2 border-b border-slate-100">
-            <User className="w-4 h-4 text-emerald-600" /> Personal Information & Avatar
+            <User className="w-4 h-4 text-emerald-600" /> Personal Information, Location & Professional Links
           </h2>
 
           <div className="flex flex-wrap items-center gap-4 pb-2">
             <div className="w-16 h-16 rounded-full overflow-hidden bg-slate-100 border-2 border-emerald-500 shrink-0">
-              {profile.avatarUrl ? (
-                <img src={profile.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+              {normalized.avatarUrl ? (
+                <img src={normalized.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center font-bold text-slate-400">
-                  {profile.fullName.charAt(0)}
+                  {normalized.fullName.charAt(0)}
                 </div>
               )}
             </div>
@@ -215,9 +382,9 @@ export default function ProfilePage() {
                   <button
                     key={idx}
                     type="button"
-                    onClick={() => setProfile({ ...profile, avatarUrl: url })}
+                    onClick={() => setProfile({ ...normalized, avatarUrl: url })}
                     className={`w-9 h-9 rounded-full overflow-hidden border-2 transition-transform ${
-                      profile.avatarUrl === url
+                      normalized.avatarUrl === url
                         ? "border-emerald-600 ring-2 ring-emerald-300 scale-105"
                         : "border-slate-200 hover:border-slate-400"
                     }`}
@@ -229,25 +396,23 @@ export default function ProfilePage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
             <div>
-              <label className="block text-slate-600 font-semibold mb-1">Full Name</label>
+              <label className="block text-slate-600 font-semibold mb-1">Full Name *</label>
               <input
                 type="text"
-                value={profile.fullName}
-                onChange={(e) => setProfile({ ...profile, fullName: e.target.value })}
-                required
+                value={normalized.fullName}
+                onChange={(e) => setProfile({ ...normalized, fullName: e.target.value })}
                 className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
               />
             </div>
 
             <div>
-              <label className="block text-slate-600 font-semibold mb-1">Email Address</label>
+              <label className="block text-slate-600 font-semibold mb-1">Email Address *</label>
               <input
                 type="email"
-                value={profile.email}
-                onChange={(e) => setProfile({ ...profile, email: e.target.value })}
-                required
+                value={normalized.email}
+                onChange={(e) => setProfile({ ...normalized, email: e.target.value })}
                 className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
               />
             </div>
@@ -256,28 +421,214 @@ export default function ProfilePage() {
               <label className="block text-slate-600 font-semibold mb-1">Phone Number</label>
               <input
                 type="text"
-                value={profile.phoneNumber || ""}
-                onChange={(e) => setProfile({ ...profile, phoneNumber: e.target.value })}
+                value={normalized.phoneNumber || ""}
+                onChange={(e) => setProfile({ ...normalized, phoneNumber: e.target.value })}
                 placeholder="+91 98765 43210"
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">Location</label>
+              <input
+                type="text"
+                value={normalized.location || ""}
+                onChange={(e) => setProfile({ ...normalized, location: e.target.value })}
+                placeholder="Bengaluru, India"
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">LinkedIn URL</label>
+              <input
+                type="text"
+                value={normalized.linkedinUrl || ""}
+                onChange={(e) => setProfile({ ...normalized, linkedinUrl: e.target.value })}
+                placeholder="https://linkedin.com/in/..."
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">GitHub URL</label>
+              <input
+                type="text"
+                value={normalized.githubUrl || ""}
+                onChange={(e) => setProfile({ ...normalized, githubUrl: e.target.value })}
+                placeholder="https://github.com/..."
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">Portfolio URL</label>
+              <input
+                type="text"
+                value={normalized.portfolioUrl || ""}
+                onChange={(e) => setProfile({ ...normalized, portfolioUrl: e.target.value })}
+                placeholder="https://portfolio.dev"
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">Personal Website</label>
+              <input
+                type="text"
+                value={normalized.websiteUrl || ""}
+                onChange={(e) => setProfile({ ...normalized, websiteUrl: e.target.value })}
+                placeholder="https://..."
                 className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
               />
             </div>
           </div>
 
           <div className="text-xs">
-            <label className="block text-slate-600 font-semibold mb-1">Professional Bio</label>
+            <label className="block text-slate-600 font-semibold mb-1">Short Profile Bio</label>
             <textarea
-              value={profile.bio || ""}
-              onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
-              placeholder="Share a concise professional summary highlighting your technical strengths and career ambitions..."
+              value={normalized.bio || ""}
+              onChange={(e) => setProfile({ ...normalized, bio: e.target.value })}
+              placeholder="Share a concise professional bio highlighting your technical background..."
               rows={2}
               className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
             />
           </div>
         </div>
 
-        {/* Section 2: Academic Background */}
-        <div className="p-6 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
+        {/* Section 2: Career Goals & Resume Summary */}
+        <div id="section-career" className="p-6 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
+          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2 pb-2 border-b border-slate-100">
+            <Target className="w-4 h-4 text-emerald-600" /> Career Information & Resume Summary
+          </h2>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">Target Job Role</label>
+              <input
+                type="text"
+                value={normalized.careerGoals.targetJobRole || ""}
+                placeholder="e.g. Software Development Engineer I (SDE-1)"
+                onChange={(e) =>
+                  setProfile({
+                    ...normalized,
+                    careerGoals: { ...normalized.careerGoals, targetJobRole: e.target.value },
+                  })
+                }
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">Preferred Industry</label>
+              <input
+                type="text"
+                value={normalized.careerGoals.preferredIndustry || ""}
+                placeholder="e.g. Cloud & AI Systems"
+                onChange={(e) =>
+                  setProfile({
+                    ...normalized,
+                    careerGoals: { ...normalized.careerGoals, preferredIndustry: e.target.value },
+                  })
+                }
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">Preferred Work Location</label>
+              <input
+                type="text"
+                value={normalized.careerGoals.preferredWorkLocation || ""}
+                placeholder="e.g. Bengaluru / Hyderabad / Remote"
+                onChange={(e) =>
+                  setProfile({
+                    ...normalized,
+                    careerGoals: { ...normalized.careerGoals, preferredWorkLocation: e.target.value },
+                  })
+                }
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">Professional Resume Summary</label>
+              <textarea
+                rows={2}
+                value={normalized.careerGoals.professionalSummary || ""}
+                placeholder="Concise factual summary used as your default resume intro..."
+                onChange={(e) =>
+                  setProfile({
+                    ...normalized,
+                    careerGoals: { ...normalized.careerGoals, professionalSummary: e.target.value },
+                  })
+                }
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">Career Objective</label>
+              <textarea
+                rows={2}
+                value={normalized.careerGoals.careerObjectives || ""}
+                placeholder="Career focus and engineering trajectory..."
+                onChange={(e) =>
+                  setProfile({
+                    ...normalized,
+                    careerGoals: { ...normalized.careerGoals, careerObjectives: e.target.value },
+                  })
+                }
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">Preferred Companies (comma-separated)</label>
+              <input
+                type="text"
+                value={(normalized.careerGoals.preferredCompanies || []).join(", ")}
+                placeholder="Google, Microsoft, Amazon"
+                onChange={(e) =>
+                  setProfile({
+                    ...normalized,
+                    careerGoals: {
+                      ...normalized.careerGoals,
+                      preferredCompanies: e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
+                    },
+                  })
+                }
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-600 font-semibold mb-1">Career Interests (comma-separated)</label>
+              <input
+                type="text"
+                value={(normalized.careerGoals.careerInterests || []).join(", ")}
+                placeholder="Distributed Systems, Full-Stack Web"
+                onChange={(e) =>
+                  setProfile({
+                    ...normalized,
+                    careerGoals: {
+                      ...normalized.careerGoals,
+                      careerInterests: e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
+                    },
+                  })
+                }
+                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Section 3: Academic Background */}
+        <div id="section-education" className="p-6 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <GraduationCap className="w-4 h-4 text-emerald-600" /> Academic Background
@@ -292,11 +643,11 @@ export default function ProfilePage() {
           </div>
 
           <div className="space-y-3">
-            {profile.education.map((edu, idx) => (
+            {normalized.education.map((edu, idx) => (
               <div key={idx} className="p-4 bg-slate-50/60 rounded-xl border border-slate-200 space-y-3 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-800">Institution #{idx + 1}</span>
-                  {profile.education.length > 1 && (
+                  {normalized.education.length > 1 && (
                     <button
                       type="button"
                       onClick={() => removeEducation(idx)}
@@ -307,59 +658,120 @@ export default function ProfilePage() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  <div className="sm:col-span-2">
-                    <label className="block text-slate-500 font-semibold mb-1">Institution Name</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+                  <div className="lg:col-span-2">
+                    <label className="block text-slate-500 font-semibold mb-1">Institution Name *</label>
                     <input
                       type="text"
                       value={edu.institutionName}
                       onChange={(e) => {
-                        const updated = [...profile.education];
-                        updated[idx].institutionName = e.target.value;
-                        setProfile({ ...profile, education: updated });
+                        const updated = [...normalized.education];
+                        updated[idx] = { ...updated[idx], institutionName: e.target.value };
+                        setProfile({ ...normalized, education: updated });
                       }}
                       className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-slate-500 font-semibold mb-1">Degree / Program</label>
+                    <label className="block text-slate-500 font-semibold mb-1">Degree / Program *</label>
                     <input
                       type="text"
                       value={edu.degreeOrQualification}
                       onChange={(e) => {
-                        const updated = [...profile.education];
-                        updated[idx].degreeOrQualification = e.target.value;
-                        setProfile({ ...profile, education: updated });
+                        const updated = [...normalized.education];
+                        updated[idx] = { ...updated[idx], degreeOrQualification: e.target.value };
+                        setProfile({ ...normalized, education: updated });
                       }}
                       className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
                     />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-500 font-semibold mb-1">Branch / Major</label>
+                    <input
+                      type="text"
+                      value={edu.branchOrSpecialization || ""}
+                      onChange={(e) => {
+                        const updated = [...normalized.education];
+                        updated[idx] = { ...updated[idx], branchOrSpecialization: e.target.value };
+                        setProfile({ ...normalized, education: updated });
+                      }}
+                      className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-500 font-semibold mb-1">Start / Grad Year</label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="number"
+                        placeholder="Start"
+                        value={edu.startYear ?? ""}
+                        onChange={(e) => {
+                          const updated = [...normalized.education];
+                          updated[idx] = { ...updated[idx], startYear: e.target.value ? Number(e.target.value) : undefined };
+                          setProfile({ ...normalized, education: updated });
+                        }}
+                        className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                      />
+                      <input
+                        type="number"
+                        placeholder="End"
+                        value={edu.graduationYear ?? ""}
+                        onChange={(e) => {
+                          const updated = [...normalized.education];
+                          updated[idx] = { ...updated[idx], graduationYear: e.target.value ? Number(e.target.value) : undefined };
+                          setProfile({ ...normalized, education: updated });
+                        }}
+                        className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                      />
+                    </div>
                   </div>
 
                   <div>
                     <label className="block text-slate-500 font-semibold mb-1">Grade / CGPA</label>
                     <input
                       type="text"
-                      value={edu.gradeOrPercentage || ""}
+                      placeholder="8.82 CGPA / 95%"
+                      value={edu.gradeOrPercentage ?? ""}
                       onChange={(e) => {
-                        const updated = [...profile.education];
-                        updated[idx].gradeOrPercentage = e.target.value;
-                        setProfile({ ...profile, education: updated });
+                        const updated = [...normalized.education];
+                        updated[idx] = { ...updated[idx], gradeOrPercentage: e.target.value };
+                        setProfile({ ...normalized, education: updated });
                       }}
                       className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label className="block text-slate-500 font-semibold mb-1">Relevant Coursework (comma-separated)</label>
+                  <input
+                    type="text"
+                    placeholder="Data Structures, Operating Systems, DBMS"
+                    value={(edu.relevantCoursework || []).join(", ")}
+                    onChange={(e) => {
+                      const updated = [...normalized.education];
+                      updated[idx] = {
+                        ...updated[idx],
+                        relevantCoursework: e.target.value.split(",").map((c) => c.trim()).filter(Boolean),
+                      };
+                      setProfile({ ...normalized, education: updated });
+                    }}
+                    className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                  />
                 </div>
               </div>
             ))}
           </div>
         </div>
 
-        {/* Section 3: Technical Skills */}
-        <div className="p-6 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
+        {/* Section 4: Technical & Soft Skills */}
+        <div id="section-skills" className="p-6 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Code2 className="w-4 h-4 text-emerald-600" /> Technical Skills & Proficiency
+              <Code2 className="w-4 h-4 text-emerald-600" /> Technical & Soft Skills
             </h2>
             <button
               type="button"
@@ -370,7 +782,7 @@ export default function ProfilePage() {
             </button>
           </div>
 
-          {profile.technicalSkills.length === 0 ? (
+          {normalized.technicalSkills.length === 0 ? (
             <div className="p-6 text-center border border-dashed border-slate-200 rounded-xl text-slate-400 text-xs space-y-2">
               <p>No technical skills added yet.</p>
               <button
@@ -383,16 +795,17 @@ export default function ProfilePage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {profile.technicalSkills.map((sk, idx) => (
+              {normalized.technicalSkills.map((sk, idx) => (
                 <div key={idx} className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <input
                       type="text"
                       value={sk.skillName}
+                      placeholder="Skill name (e.g. TypeScript)"
                       onChange={(e) => {
-                        const updated = [...profile.technicalSkills];
-                        updated[idx].skillName = e.target.value;
-                        setProfile({ ...profile, technicalSkills: updated });
+                        const updated = [...normalized.technicalSkills];
+                        updated[idx] = { ...updated[idx], skillName: e.target.value };
+                        setProfile({ ...normalized, technicalSkills: updated });
                       }}
                       className="flex-1 bg-white p-1.5 rounded-lg border border-slate-200 font-semibold text-slate-800 focus:outline-none"
                     />
@@ -410,26 +823,31 @@ export default function ProfilePage() {
                     <select
                       value={sk.category || "Core CS"}
                       onChange={(e) => {
-                        const updated = [...profile.technicalSkills];
-                        updated[idx].category = e.target.value as any;
-                        setProfile({ ...profile, technicalSkills: updated });
+                        const updated = [...normalized.technicalSkills];
+                        updated[idx] = { ...updated[idx], category: e.target.value as TechnicalSkill["category"] };
+                        setProfile({ ...normalized, technicalSkills: updated });
                       }}
                       className="p-1 rounded-md border border-slate-200 bg-white text-[11px] font-medium"
                     >
                       <option value="Languages">Languages</option>
                       <option value="Frameworks">Frameworks</option>
+                      <option value="Technologies">Technologies</option>
                       <option value="Databases">Databases</option>
                       <option value="Cloud & DevOps">Cloud & DevOps</option>
                       <option value="Core CS">Core CS</option>
                       <option value="Tools">Tools</option>
+                      <option value="Other">Other</option>
                     </select>
 
                     <select
                       value={sk.proficiencyLevel || "intermediate"}
                       onChange={(e) => {
-                        const updated = [...profile.technicalSkills];
-                        updated[idx].proficiencyLevel = e.target.value as any;
-                        setProfile({ ...profile, technicalSkills: updated });
+                        const updated = [...normalized.technicalSkills];
+                        updated[idx] = {
+                          ...updated[idx],
+                          proficiencyLevel: e.target.value as TechnicalSkill["proficiencyLevel"],
+                        };
+                        setProfile({ ...normalized, technicalSkills: updated });
                       }}
                       className="p-1 rounded-md border border-slate-200 bg-white text-[11px] font-semibold text-emerald-800 uppercase"
                     >
@@ -443,10 +861,50 @@ export default function ProfilePage() {
               ))}
             </div>
           )}
+
+          {/* Soft Skills */}
+          <div className="pt-3 border-t border-slate-100 text-xs space-y-2">
+            <label className="block text-slate-700 font-bold">Soft Skills</label>
+            <div className="flex flex-wrap gap-2">
+              {(normalized.softSkills || []).map((soft, idx) => (
+                <span
+                  key={idx}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium"
+                >
+                  {soft}
+                  <button type="button" onClick={() => removeSoftSkill(idx)} className="text-emerald-600 hover:text-red-600">
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="flex gap-2 max-w-md">
+              <input
+                type="text"
+                value={softSkillDraft}
+                onChange={(e) => setSoftSkillDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addSoftSkill();
+                  }
+                }}
+                placeholder="Add soft skill (e.g. Technical Communication)"
+                className="flex-1 p-2 rounded-lg border border-slate-200 bg-slate-50 text-slate-800"
+              />
+              <button
+                type="button"
+                onClick={addSoftSkill}
+                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"
+              >
+                Add
+              </button>
+            </div>
+          </div>
         </div>
 
-        {/* Section 4: Projects */}
-        <div className="p-6 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
+        {/* Section 5: Flagship Projects */}
+        <div id="section-projects" className="p-6 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <FolderGit2 className="w-4 h-4 text-emerald-600" /> Flagship Projects
@@ -460,7 +918,7 @@ export default function ProfilePage() {
             </button>
           </div>
 
-          {profile.projects.length === 0 ? (
+          {normalized.projects.length === 0 ? (
             <div className="p-6 text-center border border-dashed border-slate-200 rounded-xl text-slate-400 text-xs space-y-2">
               <p>No flagship projects added yet.</p>
               <button
@@ -473,84 +931,156 @@ export default function ProfilePage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {profile.projects.map((proj, idx) => (
-              <div key={idx} className="p-4 bg-slate-50/60 rounded-xl border border-slate-200 space-y-3 text-xs">
-                <div className="flex items-center justify-between">
-                  <input
-                    type="text"
-                    value={proj.projectTitle}
-                    onChange={(e) => {
-                      const updated = [...profile.projects];
-                      updated[idx].projectTitle = e.target.value;
-                      setProfile({ ...profile, projects: updated });
-                    }}
-                    placeholder="Project Title"
-                    className="font-bold text-sm text-slate-900 bg-white p-1.5 rounded-lg border border-slate-200 max-w-sm w-full"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => removeProject(idx)}
-                    className="text-slate-400 hover:text-red-600 p-1"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+              {normalized.projects.map((proj, idx) => (
+                <div key={idx} className="p-4 bg-slate-50/60 rounded-xl border border-slate-200 space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 flex-1">
+                      <input
+                        type="text"
+                        value={proj.projectTitle}
+                        onChange={(e) => {
+                          const updated = [...normalized.projects];
+                          updated[idx] = { ...updated[idx], projectTitle: e.target.value };
+                          setProfile({ ...normalized, projects: updated });
+                        }}
+                        placeholder="Project Title *"
+                        className="font-bold text-sm text-slate-900 bg-white p-1.5 rounded-lg border border-slate-200 max-w-xs w-full"
+                      />
+                      <input
+                        type="text"
+                        value={proj.role || ""}
+                        onChange={(e) => {
+                          const updated = [...normalized.projects];
+                          updated[idx] = { ...updated[idx], role: e.target.value };
+                          setProfile({ ...normalized, projects: updated });
+                        }}
+                        placeholder="Role (e.g. Lead Developer)"
+                        className="text-slate-700 bg-white p-1.5 rounded-lg border border-slate-200 max-w-[180px] w-full"
+                      />
+                      <input
+                        type="text"
+                        value={proj.duration || ""}
+                        onChange={(e) => {
+                          const updated = [...normalized.projects];
+                          updated[idx] = { ...updated[idx], duration: e.target.value };
+                          setProfile({ ...normalized, projects: updated });
+                        }}
+                        placeholder="Duration (e.g. Jan–Mar 2025)"
+                        className="text-slate-700 bg-white p-1.5 rounded-lg border border-slate-200 max-w-[180px] w-full"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeProject(idx)}
+                      className="text-slate-400 hover:text-red-600 p-1"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
 
-                <div>
-                  <label className="block text-slate-500 font-semibold mb-1">Project Description</label>
-                  <textarea
-                    value={proj.description}
-                    onChange={(e) => {
-                      const updated = [...profile.projects];
-                      updated[idx].description = e.target.value;
-                      setProfile({ ...profile, projects: updated });
-                    }}
-                    rows={2}
-                    className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-500 font-semibold mb-1">GitHub / Repository Link</label>
-                    <input
-                      type="text"
-                      value={proj.repositoryUrl || ""}
+                    <label className="block text-slate-500 font-semibold mb-1">Project Description *</label>
+                    <textarea
+                      value={proj.description}
                       onChange={(e) => {
-                        const updated = [...profile.projects];
-                        updated[idx].repositoryUrl = e.target.value;
-                        setProfile({ ...profile, projects: updated });
+                        const updated = [...normalized.projects];
+                        updated[idx] = { ...updated[idx], description: e.target.value };
+                        setProfile({ ...normalized, projects: updated });
                       }}
-                      placeholder="https://github.com/..."
+                      rows={2}
                       className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
                     />
                   </div>
-                  <div>
-                    <label className="block text-slate-500 font-semibold mb-1">Live Demo Link</label>
-                    <input
-                      type="text"
-                      value={proj.projectUrl || ""}
-                      onChange={(e) => {
-                        const updated = [...profile.projects];
-                        updated[idx].projectUrl = e.target.value;
-                        setProfile({ ...profile, projects: updated });
-                      }}
-                      placeholder="https://..."
-                      className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
-                    />
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-slate-500 font-semibold mb-1">Technologies Used (comma-separated)</label>
+                      <input
+                        type="text"
+                        value={(proj.technologies || []).join(", ")}
+                        onChange={(e) => {
+                          const updated = [...normalized.projects];
+                          updated[idx] = {
+                            ...updated[idx],
+                            technologies: e.target.value.split(",").map((t) => t.trim()).filter(Boolean),
+                          };
+                          setProfile({ ...normalized, projects: updated });
+                        }}
+                        placeholder="React, TypeScript, Go"
+                        className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-500 font-semibold mb-1">Problem Solved</label>
+                      <input
+                        type="text"
+                        value={proj.problemSolved || ""}
+                        onChange={(e) => {
+                          const updated = [...normalized.projects];
+                          updated[idx] = { ...updated[idx], problemSolved: e.target.value };
+                          setProfile({ ...normalized, projects: updated });
+                        }}
+                        placeholder="Core challenge addressed"
+                        className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-500 font-semibold mb-1">Measurable Impact</label>
+                      <input
+                        type="text"
+                        value={proj.measurableImpact || ""}
+                        onChange={(e) => {
+                          const updated = [...normalized.projects];
+                          updated[idx] = { ...updated[idx], measurableImpact: e.target.value };
+                          setProfile({ ...normalized, projects: updated });
+                        }}
+                        placeholder="e.g. Reduced query latency by 40%"
+                        className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-500 font-semibold mb-1">GitHub / Repository Link</label>
+                      <input
+                        type="text"
+                        value={proj.repositoryUrl || ""}
+                        onChange={(e) => {
+                          const updated = [...normalized.projects];
+                          updated[idx] = { ...updated[idx], repositoryUrl: e.target.value };
+                          setProfile({ ...normalized, projects: updated });
+                        }}
+                        placeholder="https://github.com/..."
+                        className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-500 font-semibold mb-1">Live Demo Link</label>
+                      <input
+                        type="text"
+                        value={proj.projectUrl || ""}
+                        onChange={(e) => {
+                          const updated = [...normalized.projects];
+                          updated[idx] = { ...updated[idx], projectUrl: e.target.value };
+                          setProfile({ ...normalized, projects: updated });
+                        }}
+                        placeholder="https://..."
+                        className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
               ))}
             </div>
           )}
         </div>
 
-        {/* Section 5: Internship & Experience */}
-        <div className="p-6 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
+        {/* Section 6: Work, Internship, Freelance & Research Experience */}
+        <div id="section-experience" className="p-6 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Briefcase className="w-4 h-4 text-emerald-600" /> Work Experience & Internships
+              <Briefcase className="w-4 h-4 text-emerald-600" /> Work Experience, Internships & Research
             </h2>
             <button
               type="button"
@@ -561,7 +1091,7 @@ export default function ProfilePage() {
             </button>
           </div>
 
-          {profile.experience.length === 0 ? (
+          {normalized.experience.length === 0 ? (
             <div className="p-6 text-center border border-dashed border-slate-200 rounded-xl text-slate-400 text-xs space-y-2">
               <p>No internships or work experience added yet.</p>
               <button
@@ -574,105 +1104,398 @@ export default function ProfilePage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {profile.experience.map((exp, idx) => (
-              <div key={idx} className="p-4 bg-slate-50/60 rounded-xl border border-slate-200 space-y-3 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-800">Experience #{idx + 1}</span>
-                  <button
-                    type="button"
-                    onClick={() => removeExperience(idx)}
-                    className="text-slate-400 hover:text-red-600 p-1"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-slate-500 font-semibold mb-1">Company / Organization</label>
-                    <input
-                      type="text"
-                      value={exp.organization}
-                      onChange={(e) => {
-                        const updated = [...profile.experience];
-                        updated[idx].organization = e.target.value;
-                        setProfile({ ...profile, experience: updated });
-                      }}
-                      className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
-                    />
+              {normalized.experience.map((exp, idx) => (
+                <div key={idx} className="p-4 bg-slate-50/60 rounded-xl border border-slate-200 space-y-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-800">Experience #{idx + 1}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeExperience(idx)}
+                      className="text-slate-400 hover:text-red-600 p-1"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
 
-                  <div>
-                    <label className="block text-slate-500 font-semibold mb-1">Role Title</label>
-                    <input
-                      type="text"
-                      value={exp.jobTitle}
-                      onChange={(e) => {
-                        const updated = [...profile.experience];
-                        updated[idx].jobTitle = e.target.value;
-                        setProfile({ ...profile, experience: updated });
-                      }}
-                      className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    <div>
+                      <label className="block text-slate-500 font-semibold mb-1">Organization *</label>
+                      <input
+                        type="text"
+                        value={exp.organization}
+                        onChange={(e) => {
+                          const updated = [...normalized.experience];
+                          updated[idx] = { ...updated[idx], organization: e.target.value };
+                          setProfile({ ...normalized, experience: updated });
+                        }}
+                        className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-slate-500 font-semibold mb-1">Position / Role Title *</label>
+                      <input
+                        type="text"
+                        value={exp.jobTitle}
+                        onChange={(e) => {
+                          const updated = [...normalized.experience];
+                          updated[idx] = { ...updated[idx], jobTitle: e.target.value };
+                          setProfile({ ...normalized, experience: updated });
+                        }}
+                        className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-slate-500 font-semibold mb-1">Type</label>
+                      <select
+                        value={exp.employmentType || "internship"}
+                        onChange={(e) => {
+                          const updated = [...normalized.experience];
+                          updated[idx] = {
+                            ...updated[idx],
+                            employmentType: e.target.value as ExperienceItem["employmentType"],
+                          };
+                          setProfile({ ...normalized, experience: updated });
+                        }}
+                        className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                      >
+                        <option value="internship">Internship</option>
+                        <option value="full-time">Full-Time</option>
+                        <option value="part-time">Part-Time</option>
+                        <option value="freelance">Freelance</option>
+                        <option value="research">Research</option>
+                        <option value="contract">Contract</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-slate-500 font-semibold mb-1">Start Date</label>
+                      <input
+                        type="text"
+                        placeholder="YYYY-MM-DD"
+                        value={exp.startDate || ""}
+                        onChange={(e) => {
+                          const updated = [...normalized.experience];
+                          updated[idx] = { ...updated[idx], startDate: e.target.value };
+                          setProfile({ ...normalized, experience: updated });
+                        }}
+                        className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-slate-500 font-semibold mb-1">End Date</label>
+                      <input
+                        type="text"
+                        placeholder={exp.currentRoleStatus ? "Present" : "YYYY-MM-DD"}
+                        disabled={Boolean(exp.currentRoleStatus)}
+                        value={exp.currentRoleStatus ? "Present" : exp.endDate || ""}
+                        onChange={(e) => {
+                          const updated = [...normalized.experience];
+                          updated[idx] = { ...updated[idx], endDate: e.target.value };
+                          setProfile({ ...normalized, experience: updated });
+                        }}
+                        className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800 disabled:opacity-60"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-500 font-semibold mb-1">Responsibilities & Summary</label>
+                      <textarea
+                        value={exp.description || ""}
+                        onChange={(e) => {
+                          const updated = [...normalized.experience];
+                          updated[idx] = { ...updated[idx], description: e.target.value };
+                          setProfile({ ...normalized, experience: updated });
+                        }}
+                        rows={2}
+                        className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-500 font-semibold mb-1">Technologies Used (comma-separated)</label>
+                      <input
+                        type="text"
+                        value={(exp.technologiesUsed || []).join(", ")}
+                        onChange={(e) => {
+                          const updated = [...normalized.experience];
+                          updated[idx] = {
+                            ...updated[idx],
+                            technologiesUsed: e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
+                          };
+                          setProfile({ ...normalized, experience: updated });
+                        }}
+                        placeholder="Next.js, Redis, TypeScript"
+                        className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                      />
+                      <label className="inline-flex items-center gap-1.5 mt-2 text-slate-600 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(exp.currentRoleStatus)}
+                          onChange={(e) => {
+                            const updated = [...normalized.experience];
+                            updated[idx] = { ...updated[idx], currentRoleStatus: e.target.checked };
+                            setProfile({ ...normalized, experience: updated });
+                          }}
+                        />
+                        Currently working in this role
+                      </label>
+                    </div>
                   </div>
                 </div>
-
-                <div>
-                  <label className="block text-slate-500 font-semibold mb-1">Key Contributions & Impact</label>
-                  <textarea
-                    value={exp.description || ""}
-                    onChange={(e) => {
-                      const updated = [...profile.experience];
-                      updated[idx].description = e.target.value;
-                      setProfile({ ...profile, experience: updated });
-                    }}
-                    rows={2}
-                    className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
-                  />
-                </div>
-              </div>
               ))}
             </div>
           )}
         </div>
 
-        {/* Section 6: Career Goals */}
-        <div className="p-6 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
-          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2 pb-2 border-b border-slate-100">
-            <Target className="w-4 h-4 text-emerald-600" /> Career Goals & Preferences
-          </h2>
+        {/* Section 7: Certifications */}
+        <div id="section-certifications" className="p-6 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Award className="w-4 h-4 text-emerald-600" /> Certifications
+            </h2>
+            <button
+              type="button"
+              onClick={addCertification}
+              className="flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Certification
+            </button>
+          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <div>
-              <label className="block text-slate-600 font-semibold mb-1">Target Job Role</label>
-              <input
-                type="text"
-                value={profile.careerGoals.targetJobRole || ""} placeholder="e.g. Software Development Engineer I (SDE-1)"
-                onChange={(e) =>
-                  setProfile({
-                    ...profile,
-                    careerGoals: { ...profile.careerGoals, targetJobRole: e.target.value },
-                  })
-                }
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800"
-              />
+          {normalized.certifications.length === 0 ? (
+            <p className="text-xs text-slate-400">No certifications added (optional).</p>
+          ) : (
+            <div className="space-y-3">
+              {normalized.certifications.map((cert, idx) => (
+                <div key={idx} className="p-3.5 bg-slate-50/70 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs items-end">
+                  <div>
+                    <label className="block text-slate-500 font-semibold mb-1">Certification Name *</label>
+                    <input
+                      type="text"
+                      value={cert.certificationName}
+                      onChange={(e) => {
+                        const updated = [...normalized.certifications];
+                        updated[idx] = { ...updated[idx], certificationName: e.target.value };
+                        setProfile({ ...normalized, certifications: updated });
+                      }}
+                      className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-500 font-semibold mb-1">Issuer *</label>
+                    <input
+                      type="text"
+                      value={cert.issuingOrganization}
+                      onChange={(e) => {
+                        const updated = [...normalized.certifications];
+                        updated[idx] = { ...updated[idx], issuingOrganization: e.target.value };
+                        setProfile({ ...normalized, certifications: updated });
+                      }}
+                      className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-500 font-semibold mb-1">Issue Date</label>
+                    <input
+                      type="text"
+                      placeholder="YYYY-MM-DD"
+                      value={cert.issueDate || ""}
+                      onChange={(e) => {
+                        const updated = [...normalized.certifications];
+                        updated[idx] = { ...updated[idx], issueDate: e.target.value };
+                        setProfile({ ...normalized, certifications: updated });
+                      }}
+                      className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-500 font-semibold mb-1">Credential ID / URL</label>
+                    <input
+                      type="text"
+                      placeholder="ID or https://..."
+                      value={cert.credentialUrl || cert.credentialId || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const updated = [...normalized.certifications];
+                        updated[idx] = val.startsWith("http")
+                          ? { ...updated[idx], credentialUrl: val }
+                          : { ...updated[idx], credentialId: val, credentialUrl: "" };
+                        setProfile({ ...normalized, certifications: updated });
+                      }}
+                      className="w-full p-2 rounded-lg border border-slate-200 bg-white font-medium text-slate-800"
+                    />
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => removeCertification(idx)}
+                      className="p-2 text-slate-400 hover:text-red-600"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
+          )}
+        </div>
 
-            <div>
-              <label className="block text-slate-600 font-semibold mb-1">Preferred Location</label>
-              <input
-                type="text"
-                value={profile.careerGoals.preferredWorkLocation || ""} placeholder="e.g. Bengaluru / Hyderabad / Remote"
-                onChange={(e) =>
-                  setProfile({
-                    ...profile,
-                    careerGoals: { ...profile.careerGoals, preferredWorkLocation: e.target.value },
-                  })
-                }
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 font-medium text-slate-800"
-              />
+        {/* Section 8: Achievements & Optional Sections */}
+        <div id="section-achievements" className="p-6 bg-white rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Trophy className="w-4 h-4 text-emerald-600" /> Achievements, Awards & Optional Sections
+            </h2>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={addAchievement}
+                className="flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Achievement
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowOptionalSections((v) => !v)}
+                className="flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900"
+              >
+                <Layers className="w-3.5 h-3.5" /> {showOptionalSections ? "Hide Optional Sections" : "Show Optional Sections"}
+              </button>
             </div>
           </div>
+
+          {(normalized.achievements || []).length === 0 ? (
+            <p className="text-xs text-slate-400">No competition or academic achievements listed (optional).</p>
+          ) : (
+            <div className="space-y-2.5 text-xs">
+              {(normalized.achievements || []).map((ach, idx) => (
+                <div key={idx} className="p-3 bg-slate-50/70 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-3 items-center">
+                  <input
+                    type="text"
+                    value={ach.title}
+                    placeholder="Achievement Title"
+                    onChange={(e) => {
+                      const updated = [...(normalized.achievements || [])];
+                      updated[idx] = { ...updated[idx], title: e.target.value };
+                      setProfile({ ...normalized, achievements: updated });
+                    }}
+                    className="p-2 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800"
+                  />
+                  <select
+                    value={ach.category || "accomplishment"}
+                    onChange={(e) => {
+                      const updated = [...(normalized.achievements || [])];
+                      updated[idx] = { ...updated[idx], category: e.target.value as AchievementItem["category"] };
+                      setProfile({ ...normalized, achievements: updated });
+                    }}
+                    className="p-2 rounded-lg border border-slate-200 bg-white"
+                  >
+                    <option value="competition">Competition</option>
+                    <option value="academic">Academic</option>
+                    <option value="award">Award</option>
+                    <option value="accomplishment">Accomplishment</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={ach.description || ""}
+                    placeholder="Context / Verified impact"
+                    onChange={(e) => {
+                      const updated = [...(normalized.achievements || [])];
+                      updated[idx] = { ...updated[idx], description: e.target.value };
+                      setProfile({ ...normalized, achievements: updated });
+                    }}
+                    className="p-2 rounded-lg border border-slate-200 bg-white"
+                  />
+                  <div className="flex justify-end">
+                    <button type="button" onClick={() => removeAchievement(idx)} className="p-1.5 text-slate-400 hover:text-red-600">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {showOptionalSections && (
+            <div id="section-optional" className="pt-4 border-t border-slate-100 space-y-4 text-xs">
+              {(["leadership", "volunteering", "extracurriculars", "publications"] as const).map((secKey) => {
+                const items = normalized.optionalSections?.[secKey] || [];
+                return (
+                  <div key={secKey} className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-800 capitalize">{secKey}</span>
+                      <button
+                        type="button"
+                        onClick={() => addOptionalEntry(secKey)}
+                        className="text-emerald-700 font-semibold hover:underline"
+                      >
+                        + Add {secKey}
+                      </button>
+                    </div>
+                    {items.map((item, i) => (
+                      <div key={i} className="p-3 bg-slate-50 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
+                        <input
+                          type="text"
+                          value={item.title}
+                          placeholder="Title / Role"
+                          onChange={(e) => {
+                            const updated = [...items];
+                            updated[i] = { ...updated[i], title: e.target.value };
+                            setProfile({
+                              ...normalized,
+                              optionalSections: { ...normalized.optionalSections, [secKey]: updated },
+                            });
+                          }}
+                          className="p-2 rounded-lg border border-slate-200 bg-white"
+                        />
+                        <input
+                          type="text"
+                          value={item.organizationOrVenue || ""}
+                          placeholder="Organization / Venue"
+                          onChange={(e) => {
+                            const updated = [...items];
+                            updated[i] = { ...updated[i], organizationOrVenue: e.target.value };
+                            setProfile({
+                              ...normalized,
+                              optionalSections: { ...normalized.optionalSections, [secKey]: updated },
+                            });
+                          }}
+                          className="p-2 rounded-lg border border-slate-200 bg-white"
+                        />
+                        <input
+                          type="text"
+                          value={item.description || ""}
+                          placeholder="Description"
+                          onChange={(e) => {
+                            const updated = [...items];
+                            updated[i] = { ...updated[i], description: e.target.value };
+                            setProfile({
+                              ...normalized,
+                              optionalSections: { ...normalized.optionalSections, [secKey]: updated },
+                            });
+                          }}
+                          className="p-2 rounded-lg border border-slate-200 bg-white"
+                        />
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => removeOptionalEntry(secKey, i)}
+                            className="p-1.5 text-slate-400 hover:text-red-600"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </form>
     </AppShell>

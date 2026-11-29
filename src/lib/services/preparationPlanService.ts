@@ -283,6 +283,7 @@ export const preparationPlanService = {
           category: q.category,
           answer: a.answer,
           skipped: false,
+          status: "ANSWERED",
           timeSpentSeconds: 60,
           score: evalResult.score,
           aiEvaluation: evalResult,
@@ -296,8 +297,10 @@ export const preparationPlanService = {
           category: q.category,
           answer: "",
           skipped: true,
-          timeSpentSeconds: 10,
-          score: 0,
+          status: "SKIPPED",
+          timeSpentSeconds: 0,
+          score: null,
+          aiEvaluation: undefined,
           submittedAt: a.submittedAt || new Date().toISOString(),
         });
       }
@@ -321,16 +324,18 @@ export const preparationPlanService = {
           activityId: act.id,
         });
 
-        // Attach submitted answers and complete session
+        // Attach submitted answers and complete session in interviewService's authoritative store
         const allSessions = interviewService.getSessions();
-        const sKey = user?.id === "user_demo_01" || !user?.id ? "mockmate_sessions_demo" : `mockmate_sessions_${user?.id}`;
+        const sKey = user?.id === "user_demo_01" || !user?.id ? "interview_sessions_demo" : `user_sessions_${user?.id}`;
         const found = allSessions.find((s) => s.id === session.id);
         if (found) {
           found.answers = sessionAnswers;
           found.status = "completed";
           found.completedAt = new Date().toISOString();
-          found.overallScore = act.score || 85;
-          found.durationSeconds = sessionAnswers.length * 60;
+          found.overallScore = typeof act.score === "number" ? act.score : 0;
+          found.answeredCount = scoredCount;
+          found.skippedCount = sessionAnswers.filter((sa) => sa.skipped).length;
+          found.durationSeconds = scoredCount * 60;
           found.summaryFeedback = `Completed plan activity: "${act.title}". Candidate answered ${scoredCount} of ${questions.length} prompt(s).`;
           storage.set(sKey, allSessions);
         }

@@ -1,12 +1,60 @@
 import { storage } from "@/lib/storage";
 import { SEED_QUESTIONS } from "@/lib/mock-data";
 import { questionEngine } from "@/data/generators/questionEngine";
+import { authService } from "./authService";
+import { aiService } from "./aiService";
 import { InterviewQuestion } from "@/types";
 import { GeminiErrorCategory } from "@/lib/geminiErrors";
 
-const QUESTIONS_KEY = "questions_bank";
-const GEMINI_API_KEY_STORAGE = "mockmate_gemini_api_key";
-const GEMINI_API_KEY_VERIFIED = "mockmate_gemini_api_key_verified";
+const DEFAULT_QUESTIONS_KEY = "questions_bank";
+const LEGACY_GEMINI_API_KEY_STORAGE = "mockmate_gemini_api_key";
+const LEGACY_GEMINI_API_KEY_VERIFIED = "mockmate_gemini_api_key_verified";
+
+function purgeLegacyClientApiKeys(): void {
+  storage.remove(LEGACY_GEMINI_API_KEY_STORAGE);
+  storage.remove(LEGACY_GEMINI_API_KEY_VERIFIED);
+  const legacyKeys = [
+    LEGACY_GEMINI_API_KEY_STORAGE,
+    LEGACY_GEMINI_API_KEY_VERIFIED,
+    `mockmate_proto_${LEGACY_GEMINI_API_KEY_STORAGE}`,
+    `mockmate_proto_${LEGACY_GEMINI_API_KEY_VERIFIED}`,
+    "gemini_api_key",
+  ];
+  if (typeof window !== "undefined") {
+    const stores = [window.localStorage, window.sessionStorage];
+    for (const store of stores) {
+      if (!store || typeof store.removeItem !== "function") continue;
+      try {
+        for (const k of legacyKeys) {
+          store.removeItem(k);
+        }
+      } catch {
+        // Ignore storage access failures in restricted environments
+      }
+    }
+  }
+}
+
+function getActiveUserId(explicitId?: string): string {
+  if (explicitId) return explicitId;
+  const user = authService.getCurrentUser();
+  return user?.id || "user_demo_01";
+}
+
+function getQuestionsKey(userId?: string): string {
+  const uid = getActiveUserId(userId);
+  return uid === "user_demo_01" ? DEFAULT_QUESTIONS_KEY : `user_question_bank_${uid}`;
+}
+
+function getHistoryKey(userId?: string): string {
+  const uid = getActiveUserId(userId);
+  return uid === "user_demo_01" ? "question_history_demo" : `user_question_history_${uid}`;
+}
+
+function getEvaluationsKey(userId?: string): string {
+  const uid = getActiveUserId(userId);
+  return uid === "user_demo_01" ? "question_evaluations_demo" : `user_question_evaluations_${uid}`;
+}
 
 export interface GenerateOptions {
   company: string;
@@ -28,102 +76,242 @@ export interface GenerateResult {
   errorType?: GeminiErrorCategory;
 }
 
+export interface QuestionEvaluationRecord {
+  id: string;
+  questionId: string;
+  questionText: string;
+  category: string;
+  difficulty: string;
+  company: string;
+  jobRole: string;
+  answerText: string;
+  evaluation: any;
+  score?: number;
+  dimensions?: {
+    accuracy: number;
+    relevance: number;
+    clarity: number;
+    depth?: number;
+    structure?: number;
+    completeness?: number;
+  };
+  timestamp: string;
+  evaluatorSource: 'simulated' | 'gemini-live';
+}
+
+/**
+ * Validates, deduplicates, and sanitizes questions generated either via Gemini or Demo Engine.
+ * Rejects malformed or incomplete records according to Phase 5 requirements.
+ */
+function validateAndSanitizeQuestions(
+  rawList: any[],
+  options: GenerateOptions,
+  source: 'gemini-live' | 'curated-local'
+): InterviewQuestion[] {
+  if (!Array.isArray(rawList)) return [];
+
+  const validQuestions: InterviewQuestion[] = [];
+  const seenTexts = new Set<string>();
+
+  const validCategories = new Set(['technical', 'hr', 'behavioral', 'coding', 'system-design']);
+  const validDifficulties = new Set(['easy', 'medium', 'hard']);
+
+  for (let i = 0; i < rawList.length; i++) {
+    const item = rawList[i];
+    if (!item || typeof item !== "object") continue;
+
+    const rawPrompt = typeof item.text === "string" ? item.text.trim() : "";
+    if (rawPrompt.length < 15) continue; // Reject empty or trivial prompts
+
+    const normKey = rawPrompt.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (seenTexts.has(normKey)) continue; // Reject duplicate questions
+    seenTexts.add(normKey);
+
+    const category = validCategories.has(item.category)
+      ? item.category
+      : options.interviewType;
+
+    const difficulty = validDifficulties.has(item.difficulty)
+      ? item.difficulty
+      : options.difficulty;
+
+    const tags = Array.isArray(item.tags) && item.tags.length > 0
+      ? item.tags.map((t: any) => String(t).trim()).filter(Boolean)
+      : [options.technicalSkill, options.company, difficulty];
+
+    const expectedAnswer = typeof item.expectedAnswer === "string" && item.expectedAnswer.trim().length >= 15
+      ? item.expectedAnswer.trim()
+      : "Candidates should structure approach, discuss tradeoffs, and quantify performance.";
+
+    const timeEstimate = typeof item.timeEstimate === "number" && item.timeEstimate >= 60 && item.timeEstimate <= 360
+      ? item.timeEstimate
+      : difficulty === "hard" ? 240 : difficulty === "medium" ? 180 : 120;
+
+    validQuestions.push({
+      id: item.id && !item.id.includes("undefined")
+        ? item.id
+        : `q_${source === 'gemini-live' ? 'gemini' : 'ctx'}_${Date.now()}_${validQuestions.length}`,
+      text: rawPrompt,
+      category,
+      company: item.company || options.company,
+      jobRole: item.jobRole || options.jobRole,
+      expectedAnswer,
+      difficulty,
+      tags,
+      timeEstimate,
+      source,
+    });
+  }
+
+  return validQuestions;
+}
+
 export const questionService = {
+  purgeLegacyKeys(): void {
+    purgeLegacyClientApiKeys();
+  },
+
   getSavedApiKey(): string {
-    return storage.get<string>(GEMINI_API_KEY_STORAGE, "");
+    purgeLegacyClientApiKeys();
+    return "";
   },
 
   isKeyVerified(): boolean {
-    return storage.get<boolean>(GEMINI_API_KEY_VERIFIED, false);
+    return aiService.isAvailable();
   },
 
-  saveApiKey(key: string, verified: boolean = false): void {
-    const trimmed = key.trim();
-    if (!trimmed) {
-      storage.remove(GEMINI_API_KEY_STORAGE);
-      storage.set(GEMINI_API_KEY_VERIFIED, false);
-    } else {
-      storage.set(GEMINI_API_KEY_STORAGE, trimmed);
-      storage.set(GEMINI_API_KEY_VERIFIED, verified);
-    }
+  isApiKeyVerified(): boolean {
+    return aiService.isAvailable();
+  },
+
+  saveApiKey(_key: string, _verified: boolean = false): void {
+    // Client-side persistence of API keys in localStorage/sessionStorage is prohibited for security
+    purgeLegacyClientApiKeys();
   },
 
   clearApiKey(): void {
-    storage.remove(GEMINI_API_KEY_STORAGE);
-    storage.set(GEMINI_API_KEY_VERIFIED, false);
+    purgeLegacyClientApiKeys();
+    aiService.resetState();
   },
 
-  async testGeminiApiKey(key: string): Promise<{ valid: boolean; errorType?: GeminiErrorCategory; message: string }> {
-    const trimmed = (key || "").trim();
-    if (!trimmed) {
-      return {
-        valid: false,
-        errorType: "empty_key",
-        message: "Your Gemini API key could not be authenticated. Check your AI settings.",
-      };
-    }
-    try {
-      const res = await fetch("/api/gemini/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apiKey: trimmed }),
-      });
-      const data = await res.json().catch(() => ({}));
-      return {
-        valid: !!data.valid,
-        errorType: data.errorType,
-        message: data.message || (data.valid ? "Gemini API Key successfully verified and connected!" : "Your Gemini API key could not be authenticated. Check your AI settings."),
-      };
-    } catch (e: any) {
-      return {
-        valid: false,
-        errorType: "network_error",
-        message: "Unable to connect to Gemini. Check your internet connection.",
-      };
-    }
+  async checkServerApiKey(): Promise<{ isServerConfigured: boolean; valid: boolean; keyHint?: string; message: string }> {
+    return aiService.checkServerCapability();
   },
 
-  getQuestions(): InterviewQuestion[] {
-    const list = storage.get<InterviewQuestion[]>(QUESTIONS_KEY, SEED_QUESTIONS);
-    // Upgrade if legacy seed (12 or fewer) was stored
-    if (!list || list.length <= 12) {
-      storage.set(QUESTIONS_KEY, SEED_QUESTIONS);
+  async testGeminiApiKey(key?: string): Promise<{ valid: boolean; errorType?: GeminiErrorCategory; message: string }> {
+    if (typeof key === "string") {
+      const trimmed = key.trim();
+      if (!trimmed) {
+        return {
+          valid: false,
+          errorType: "empty_key",
+          message: "Your Gemini API key could not be authenticated. Check your AI settings.",
+        };
+      }
+      if (trimmed.includes("...") || trimmed.endsWith("…") || trimmed.length < 25) {
+        return {
+          valid: false,
+          errorType: "invalid_key",
+          message: "The API key appears incomplete or truncated (contains '...'). In Google AI Studio, please click the Copy icon next to the key to copy the full string.",
+        };
+      }
+    }
+
+    return aiService.verifyServerConnection();
+  },
+
+  getQuestions(userId?: string): InterviewQuestion[] {
+    const key = getQuestionsKey(userId);
+    const uid = getActiveUserId(userId);
+    const isDemo = uid === "user_demo_01";
+
+    const list = storage.get<InterviewQuestion[]>(key, isDemo ? SEED_QUESTIONS : []);
+    if (isDemo && (!list || list.length <= 12)) {
+      storage.set(key, SEED_QUESTIONS);
       return SEED_QUESTIONS;
     }
-    return list;
+    return list || [];
   },
 
-  saveCustomQuestion(q: Omit<InterviewQuestion, "id">): InterviewQuestion {
-    const list = this.getQuestions();
+  saveCustomQuestion(q: Omit<InterviewQuestion, "id">, userId?: string): InterviewQuestion {
+    const key = getQuestionsKey(userId);
+    const list = this.getQuestions(userId);
     const newQuestion: InterviewQuestion = {
       ...q,
       id: `q_saved_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
     };
     list.unshift(newQuestion);
-    storage.set(QUESTIONS_KEY, list);
+    storage.set(key, list);
     return newQuestion;
   },
 
-  deleteQuestion(id: string): void {
-    const list = this.getQuestions().filter((q) => q.id !== id);
-    storage.set(QUESTIONS_KEY, list);
+  deleteQuestion(id: string, userId?: string): void {
+    const key = getQuestionsKey(userId);
+    const list = this.getQuestions(userId).filter((q) => q.id !== id);
+    storage.set(key, list);
   },
 
-  async generateQuestions(options: GenerateOptions): Promise<GenerateResult> {
-    // Mode A: Real Gemini API Mode
-    if (options.mode === "gemini") {
-      const apiKey = (options.geminiApiKey || this.getSavedApiKey()).trim();
-      if (!apiKey) {
-        return {
-          questions: [],
-          isGeminiLive: false,
-          errorType: "invalid_key",
-          error: "Your Gemini API key could not be authenticated. Check your AI settings.",
-        };
-      }
+  saveToHistory(questions: InterviewQuestion[], userId?: string): void {
+    if (!questions || questions.length === 0) return;
+    const key = getHistoryKey(userId);
+    const history = storage.get<InterviewQuestion[]>(key, []);
+    const updated = [...questions, ...history].slice(0, 50); // Keep latest 50
+    storage.set(key, updated);
+  },
 
-      try {
-        const prompt = `You are a Principal Technical Interviewer and Hiring Bar Raiser at ${options.company}. Generate exactly ${options.count} realistic, challenging interview questions for the role "${options.jobRole}" focusing on "${options.technicalSkill}" with difficulty level "${options.difficulty}" for experience level "${options.experienceLevel}". The interview category is "${options.interviewType}".
+  getHistory(userId?: string): InterviewQuestion[] {
+    const key = getHistoryKey(userId);
+    return storage.get<InterviewQuestion[]>(key, []);
+  },
+
+  saveEvaluationRecord(record: Omit<QuestionEvaluationRecord, "id" | "timestamp">, userId?: string): QuestionEvaluationRecord {
+    const key = getEvaluationsKey(userId);
+    const records = storage.get<QuestionEvaluationRecord[]>(key, []);
+    const evalData = record.evaluation || {};
+    const score = record.score !== undefined ? record.score : (evalData.score ?? 0);
+
+    // Phase 10: Prevent duplicate evaluation records for identical repeated submissions
+    const trimmedAns = (record.answerText || "").trim();
+    const latest = records[0];
+    if (
+      latest &&
+      latest.questionId === record.questionId &&
+      (latest.answerText || "").trim() === trimmedAns &&
+      latest.score === score
+    ) {
+      return latest;
+    }
+
+    const dimensions = record.dimensions || {
+      accuracy: evalData.accuracy ?? evalData.technicalAccuracy ?? 0,
+      relevance: evalData.relevance ?? evalData.topicRelevance ?? 0,
+      clarity: evalData.clarity ?? 0,
+      depth: evalData.depth ?? evalData.conceptualDepth ?? evalData.conceptualUnderstanding ?? 0,
+      structure: evalData.structure ?? 0,
+      completeness: evalData.completeness ?? 0,
+    };
+    const newRecord: QuestionEvaluationRecord = {
+      ...record,
+      score,
+      dimensions,
+      id: `q_eval_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      timestamp: new Date().toISOString(),
+    };
+    records.unshift(newRecord);
+    storage.set(key, records.slice(0, 50));
+    return newRecord;
+  },
+
+  getEvaluationRecords(userId?: string): QuestionEvaluationRecord[] {
+    const key = getEvaluationsKey(userId);
+    return storage.get<QuestionEvaluationRecord[]>(key, []);
+  },
+
+  async generateQuestions(options: GenerateOptions, userId?: string): Promise<GenerateResult> {
+    // Mode A: Real Gemini API Mode via centralized aiService (strictly server-side GEMINI_API_KEY)
+    if (options.mode === "gemini") {
+      purgeLegacyClientApiKeys();
+      const prompt = `You are a Principal Technical Interviewer and Hiring Bar Raiser at ${options.company}. Generate exactly ${options.count} realistic, challenging interview questions for the role "${options.jobRole}" focusing on "${options.technicalSkill}" with difficulty level "${options.difficulty}" for experience level "${options.experienceLevel}". The interview category is "${options.interviewType}".
 Return ONLY a valid JSON array of objects with this exact structure:
 [
   {
@@ -135,56 +323,51 @@ Return ONLY a valid JSON array of objects with this exact structure:
     "timeEstimate": 180
   }
 ]`;
-        const res = await fetch("/api/gemini/generate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ apiKey, prompt }),
-        });
-
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.success) {
-          return {
-            questions: [],
-            isGeminiLive: false,
-            errorType: data.errorType || "unknown",
-            error: data.error || "Your Gemini API key could not be authenticated. Check your AI settings.",
-          };
-        }
-
-        const rawText = data.text || "";
-        const jsonMatch = rawText.match(/\[[\s\S]*\]/);
-        if (!jsonMatch) {
-          return {
-            questions: [],
-            isGeminiLive: false,
-            errorType: "unknown",
-            error: "Gemini API responded, but output did not contain valid structured question JSON. Please retry.",
-          };
-        }
-
-        const parsed = JSON.parse(jsonMatch[0]);
-        const formatted: InterviewQuestion[] = parsed.map((item: any, idx: number) => ({
-          id: `q_gemini_${Date.now()}_${idx}`,
-          text: item.text,
-          category: item.category || options.interviewType,
-          company: options.company,
-          jobRole: options.jobRole,
-          expectedAnswer: item.expectedAnswer || "Candidates should structure approach, discuss tradeoffs, and quantify performance.",
-          difficulty: options.difficulty,
-          tags: item.tags || [options.technicalSkill, options.company],
-          timeEstimate: item.timeEstimate || (options.difficulty === "hard" ? 240 : 180),
-          source: 'gemini-live' as const,
-        }));
-
-        return { questions: formatted, isGeminiLive: true };
-      } catch (err: any) {
+      const data = await aiService.generateContent(prompt);
+      if (!data.success) {
         return {
           questions: [],
           isGeminiLive: false,
-          errorType: "network_error",
-          error: "Unable to connect to Gemini. Check your internet connection.",
+          errorType: data.errorType || "unknown",
+          error: data.error || "Your Gemini API key could not be authenticated. Check your AI settings.",
         };
       }
+
+      const rawText = data.text || "";
+      const jsonMatch = rawText.match(/\[[\s\S]*\]/);
+      if (!jsonMatch) {
+        return {
+          questions: [],
+          isGeminiLive: false,
+          errorType: "unknown",
+          error: "Gemini API responded, but output did not contain valid structured question JSON. Please retry or switch to Curated Demo Mode.",
+        };
+      }
+
+      let parsed: any[] = [];
+      try {
+        parsed = JSON.parse(jsonMatch[0]);
+      } catch {
+        return {
+          questions: [],
+          isGeminiLive: false,
+          errorType: "unknown",
+          error: "Gemini API response contained invalid JSON syntax. Please retry.",
+        };
+      }
+
+      const sanitized = validateAndSanitizeQuestions(parsed, options, "gemini-live");
+      if (sanitized.length === 0) {
+        return {
+          questions: [],
+          isGeminiLive: false,
+          errorType: "unknown",
+          error: "Generated questions from Gemini failed quality schema validation. Please retry.",
+        };
+      }
+
+      this.saveToHistory(sanitized, userId);
+      return { questions: sanitized, isGeminiLive: true };
     }
 
     // Mode B: Curated Intelligent Demo Mode using the Context-Aware Question Engine
@@ -198,11 +381,11 @@ Return ONLY a valid JSON array of objects with this exact structure:
       difficulty: options.difficulty,
       experienceLevel: options.experienceLevel,
       count: options.count,
-    }).map((q) => ({
-      ...q,
-      source: 'curated-local' as const,
-    }));
+    });
 
-    return { questions: generated, isGeminiLive: false, isDemoMode: true };
+    const sanitized = validateAndSanitizeQuestions(generated, options, 'curated-local');
+    this.saveToHistory(sanitized, userId);
+
+    return { questions: sanitized, isGeminiLive: false, isDemoMode: true };
   },
 };

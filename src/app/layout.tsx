@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { AIProvider } from "@/context/AIContext";
 
 export const metadata: Metadata = {
   title: "MockMate Pro | AI Interview Preparation Platform",
@@ -25,7 +26,7 @@ export default function RootLayout({
         suppressHydrationWarning
         className="antialiased min-h-screen bg-slate-50 font-sans selection:bg-emerald-500/20 selection:text-emerald-900"
       >
-        {children}
+        <AIProvider>{children}</AIProvider>
       </body>
     </html>
   );

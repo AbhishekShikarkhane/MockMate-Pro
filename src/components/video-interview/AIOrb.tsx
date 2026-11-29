@@ -9,12 +9,16 @@ interface AIOrbProps {
   state: AIOrbState;
   interviewerName?: string;
   subtitle?: string;
+  aiMode?: "gemini" | "local" | "unavailable";
+  onReplayAudio?: () => void;
 }
 
 export function AIOrb({
   state = "idle",
   interviewerName = "Elena (Senior Technical Interviewer)",
   subtitle,
+  aiMode = "local",
+  onReplayAudio,
 }: AIOrbProps) {
   const getStateConfig = () => {
     switch (state) {
@@ -85,17 +89,44 @@ export function AIOrb({
         />
       </div>
 
-      {/* Top Interviewer Label */}
-      <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-10">
+      {/* Top Interviewer Label & Honest Mode */}
+      <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 z-10">
         <div className="flex items-center gap-2">
           <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
           <span className="text-xs font-semibold text-slate-700">{interviewerName}</span>
+          <span
+            className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider ${
+              aiMode === "gemini"
+                ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                : aiMode === "unavailable"
+                ? "bg-amber-100 text-amber-800 border border-amber-300"
+                : "bg-teal-50 text-teal-800 border border-teal-200"
+            }`}
+          >
+            {aiMode === "gemini"
+              ? "Gemini Mode"
+              : aiMode === "unavailable"
+              ? "Offline Demo"
+              : "Deterministic Engine"}
+          </span>
         </div>
-        <div
-          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${config.badgeBg} transition-all duration-300`}
-        >
-          <Icon className={`w-3.5 h-3.5 ${state === "thinking" ? "animate-spin" : ""}`} />
-          <span>{config.label}</span>
+        <div className="flex items-center gap-2">
+          {onReplayAudio && (
+            <button
+              type="button"
+              onClick={onReplayAudio}
+              title="Replay question read-aloud"
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-emerald-700 hover:border-emerald-300 text-[11px] font-semibold transition-colors shadow-2xs"
+            >
+              <Volume2 className="w-3.5 h-3.5" /> Replay
+            </button>
+          )}
+          <div
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${config.badgeBg} transition-all duration-300`}
+          >
+            <Icon className={`w-3.5 h-3.5 ${state === "thinking" ? "animate-spin" : ""}`} />
+            <span>{config.label}</span>
+          </div>
         </div>
       </div>
 
