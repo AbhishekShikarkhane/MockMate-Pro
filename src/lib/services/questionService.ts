@@ -225,12 +225,18 @@ export const questionService = {
     const uid = getActiveUserId(userId);
     const isDemo = uid === "user_demo_01";
 
-    const list = storage.get<InterviewQuestion[]>(key, isDemo ? SEED_QUESTIONS : []);
-    if (isDemo && (!list || list.length <= 12)) {
-      storage.set(key, SEED_QUESTIONS);
-      return SEED_QUESTIONS;
+    const stored = storage.get<InterviewQuestion[] | null>(key, null);
+    if (stored === null) {
+      const initial = [...SEED_QUESTIONS];
+      storage.set(key, initial);
+      return initial;
     }
-    return list || [];
+    if (isDemo && stored.length <= 12) {
+      const initial = [...SEED_QUESTIONS];
+      storage.set(key, initial);
+      return initial;
+    }
+    return stored;
   },
 
   saveCustomQuestion(q: Omit<InterviewQuestion, "id">, userId?: string): InterviewQuestion {
